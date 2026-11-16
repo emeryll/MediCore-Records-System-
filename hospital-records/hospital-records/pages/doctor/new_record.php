@@ -236,14 +236,27 @@ endif;
 /* =========================================================================
  * VIEW 2: ACTIVE CLINICAL CONSULTATION FORM (When a patient is selected)
  * ========================================================================= */
-$complaint     = '';
-$visitType     = 'Consultation';
-$notes         = '';
-$followUp      = '';
-$diagnoses     = [];
-$prescriptions = [];
-$labOrders     = [];
-$isEditing     = false;
+$complaint      = '';
+$visitType      = 'Consultation';
+$notes          = '';
+$knownAllergies = '';
+$followUp       = '';
+$diagnoses      = [];
+$prescriptions  = [];
+$labOrders      = [];
+$isEditing      = false;
+
+// Pre-fill known allergies from patient's prior clinical records
+foreach ($state['records'][$patient] ?? [] as $prevR) {
+    if (!empty($prevR['allergies'])) {
+        $knownAllergies = (string) $prevR['allergies'];
+        break;
+    }
+    if (!empty($prevR['notes']) && preg_match('/\[Known Allergies:\s*([^\]]+)\]/i', (string) $prevR['notes'], $am)) {
+        $knownAllergies = trim($am[1]);
+        break;
+    }
+}
 
 if ($editRecId !== '') {
     foreach ($state['records'] ?? [] as $k => $recList) {
@@ -259,6 +272,28 @@ if ($editRecId !== '') {
                 $labOrders     = (array) ($r['lab_orders'] ?? []);
                 break 2;
             }
+        }
+    }
+}
+
+// Restore form values if blocked by Drug Allergy Warning
+$oldConsultForm = is_array($_SESSION['old_consultation_form'] ?? null) ? $_SESSION['old_consultation_form'] : [];
+unset($_SESSION['old_consultation_form']);
+if ($oldConsultForm) {
+    $complaint      = (string) ($oldConsultForm['complaint'] ?? $complaint);
+    $visitType      = (string) ($oldConsultForm['visit_type'] ?? $visitType);
+    $notes          = (string) ($oldConsultForm['notes'] ?? $notes);
+    $knownAllergies = (string) ($oldConsultForm['known_allergies'] ?? $knownAllergies);
+    $followUp       = (string) ($oldConsultForm['follow_up'] ?? $followUp);
+    if (!empty($oldConsultForm['medication']) && is_array($oldConsultForm['medication'])) {
+        $prescriptions = [];
+        foreach ($oldConsultForm['medication'] as $idx => $mVal) {
+            $prescriptions[] = [
+                (string) $mVal,
+                (string) ($oldConsultForm['dosage'][$idx] ?? ''),
+                (string) ($oldConsultForm['frequency'][$idx] ?? 'Once daily'),
+                (string) ($oldConsultForm['duration'][$idx] ?? '30 days'),
+            ];
         }
     }
 }
@@ -362,6 +397,7 @@ $titlePrefix = $isEditing ? 'Edit Consultation Record' : 'Patient Consultation';
                 <?= select_field('Visit type', 'visit_type', ['Consultation', 'Follow-up', 'Emergency', 'New patient', 'Post-op review', 'Routine checkup'], $visitType) ?>
                 <?= field('Follow-up date (Optional)', 'follow_up', '', 'date', $followUp) ?>
             </div>
+            <?= field('Known Drug / Medical Allergies', 'known_allergies', 'e.g. Penicillin, NSAIDs, Aspirin, or NKDA (No Known Drug Allergies)', 'text', $knownAllergies, ['id' => 'known-allergies-input']) ?>
             <?= textarea_field('Clinical notes & physical examination *', 'notes', 'Document clinical observations, vitals, examination findings, and physician notes...', $notes, ['required' => true]) ?>
         </div>
 
@@ -428,6 +464,12 @@ $titlePrefix = $isEditing ? 'Edit Consultation Record' : 'Patient Consultation';
                             </button>
                         </div>
                     <?php endforeach; ?>
+                </div>
+                <div style="margin-top:12px; padding:10px 14px; background:#fff8e6; border:1px solid #fde68a; border-radius:8px; font-size:12.5px; color:#92400e;">
+                    <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:600;">
+                        <input type="checkbox" name="allergy_override_confirm" value="1" style="width:16px; height:16px;">
+                        <span>Clinical Allergy Override: I have reviewed the patient's allergy history and confirm the clinical necessity of the prescribed medication(s).</span>
+                    </label>
                 </div>
             </div>
 

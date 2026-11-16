@@ -197,13 +197,16 @@ $isProcessingStep = ($selectedBill !== null && $reqPt !== '');
     <?php endif; ?>
 
     <!-- Bill Selector Tab if Patient has multiple bills -->
+    <?php
+    $unpaidPtBills = array_values(array_filter($ptBills, static fn ($b) => $b['status'] !== 'Paid' && $b['balance'] > 0.009));
+    ?>
     <?php if (count($ptBills) > 1): ?>
         <div class="panel" style="padding: 12px 18px; margin-bottom: 20px; display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; background:#f8fafc;">
             <div style="display:flex; align-items:center; gap:8px;">
                 <span style="font-size:12.5px; font-weight:700; color:var(--navy-900);">Patient Invoices:</span>
-                <span style="font-size:12px; color:var(--gray-500);"><?= count($ptBills) ?> invoices on file</span>
+                <span style="font-size:12px; color:var(--gray-500);"><?= count($ptBills) ?> invoices on file (<?= count($unpaidPtBills) ?> open)</span>
             </div>
-            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
                 <?php foreach ($ptBills as $bTab):
                     $isTabActive = ($bTab['bill_no'] === $selectedBill['bill_no']);
                     $bTabBal = round($bTab['balance'], 2);
@@ -213,6 +216,17 @@ $isProcessingStep = ($selectedBill !== null && $reqPt !== '');
                         <span><?= e($bTab['bill_no']) ?> (<?= e(format_money($bTabBal)) ?>)</span>
                     </a>
                 <?php endforeach; ?>
+                <?php if (count($unpaidPtBills) > 1): ?>
+                    <form method="post" action="index.php" style="display:inline; margin:0;">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="action" value="consolidate_patient_bills">
+                        <input type="hidden" name="patient" value="<?= e($reqPt) ?>">
+                        <input type="hidden" name="return" value="<?= e(url(['page' => 'process-payment', 'patient' => $reqPt])) ?>">
+                        <button type="submit" class="btn btn-primary btn-sm" style="background:var(--teal-700);" title="Merge all unpaid invoices into one Statement of Account (SOA)">
+                            <?= icon('receipt', 14) ?> <span>Consolidate <?= count($unpaidPtBills) ?> Open Bills into Single SOA</span>
+                        </button>
+                    </form>
+                <?php endif; ?>
             </div>
         </div>
     <?php endif; ?>
@@ -389,8 +403,20 @@ $isProcessingStep = ($selectedBill !== null && $reqPt !== '');
                         <strong id="pay-change-value" style="font-size:22px; color:var(--teal-800);">₱0.00</strong>
                     </div>
 
-                    <button type="submit" id="pay-submit-btn" class="btn btn-primary" style="width:100%; height:44px; font-size:13px; <?= $isConflict ? 'opacity:0.5; pointer-events:none;' : '' ?>" <?= $isConflict ? 'disabled' : '' ?>>
-                        <?= icon('shield', 18) ?><span><?= $isConflict ? 'Another cashier must process this bill' : 'Confirm Payment &amp; Issue Receipt' ?></span>
+                    <?php if ($isConflict && $role === 'Cashier'): ?>
+                        <div style="padding:14px 16px; background:#fff8e6; border:1px solid #fde68a; border-radius:8px; display:grid; gap:10px;">
+                            <strong style="font-size:13px; color:#92400e;">🔐 Supervisor / Co-Worker Authorization Override (Single-Cashier Duty)</strong>
+                            <p style="margin:0; font-size:12px; color:#b45309;">
+                                Because this patient is linked to your account, an Administrator or another non-conflicted employee must authorize this payment below:
+                            </p>
+                            <?= field('Supervisor Email or Mobile Number *', 'supervisor_identifier', 'supervisor@westmetro.ph or 09XXXXXXXXX', 'text', '', ['required' => true]) ?>
+                            <?= field('Supervisor Password *', 'supervisor_password', 'Enter supervisor password', 'password', '', ['required' => true]) ?>
+                            <?= field('Override Reason (min. 5 chars) *', 'supervisor_reason', 'e.g. Only cashier on duty during shift', 'text', '', ['required' => true]) ?>
+                        </div>
+                    <?php endif; ?>
+
+                    <button type="submit" id="pay-submit-btn" class="btn btn-primary" style="width:100%; height:44px; font-size:13px; <?= ($isConflict && $role === 'Admin') ? 'opacity:0.5; pointer-events:none;' : '' ?>" <?= ($isConflict && $role === 'Admin') ? 'disabled' : '' ?>>
+                        <?= icon('shield', 18) ?><span><?= ($isConflict && $role === 'Admin') ? 'Administrator cannot process own bill' : ($isConflict ? 'Authorize & Confirm Payment (Supervisor Override)' : 'Confirm Payment & Issue Receipt') ?></span>
                     </button>
                 </form>
 

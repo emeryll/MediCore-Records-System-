@@ -378,10 +378,30 @@ $subtitle = match (true) {
 
             <?php elseif ($isCompleteReg || $isPatient): ?>
                 <?php
-                $pParts = explode(' ', (string) ($patientRow[0] ?? ''), 2);
-                $pFirst = $pParts[0] ?? '';
-                $pLast  = $pParts[1] ?? '';
-                $pBirth = (($patientRow[1] ?? '') !== '' && ($patientRow[1] ?? '') !== '—' && strtotime((string) $patientRow[1]) !== false)
+                $oldPtForm = is_array($_SESSION['old_patient_form'] ?? null) ? $_SESSION['old_patient_form'] : [];
+                unset($_SESSION['old_patient_form']);
+                if ($oldPtForm) {
+                    foreach (['first_name', 'middle_name', 'last_name', 'country', 'province', 'city', 'barangay', 'street', 'postal_code', 'contact_first_name', 'contact_middle_name', 'contact_last_name', 'contact_relationship', 'contact_relationship_other', 'contact_phone'] as $ok) {
+                        if (isset($oldPtForm[$ok])) {
+                            $patientRow[$ok] = (string) $oldPtForm[$ok];
+                        }
+                    }
+                    if (!empty($oldPtForm['sex'])) {
+                        $patientRow[5] = (string) $oldPtForm['sex'];
+                    }
+                    if (!empty($oldPtForm['birthdate'])) {
+                        $patientRow[1] = (string) $oldPtForm['birthdate'];
+                    }
+                    if (isset($oldPtForm['phone'])) {
+                        $patientRow[2] = (string) $oldPtForm['phone'];
+                    }
+                    $patientRow['no_phone'] = !empty($oldPtForm['no_phone']) ? 1 : 0;
+                }
+                $pParts  = explode(' ', (string) ($patientRow[0] ?? ''), 2);
+                $pFirst  = (string) ($patientRow['first_name'] ?? ($pParts[0] ?? ''));
+                $pMiddle = (string) ($patientRow['middle_name'] ?? '');
+                $pLast   = (string) ($patientRow['last_name'] ?? ($pParts[1] ?? ''));
+                $pBirth  = (($patientRow[1] ?? '') !== '' && ($patientRow[1] ?? '') !== '—' && strtotime((string) $patientRow[1]) !== false)
                     ? date('Y-m-d', strtotime((string) $patientRow[1]))
                     : '';
                 $nextMrn = ($modal === 'Edit patient' && !empty($patientRow[9]))
@@ -397,7 +417,7 @@ $subtitle = match (true) {
                 $ptBarangay      = (string) ($patientRow['barangay'] ?? '');
                 $ptStreet        = (string) ($patientRow['street'] ?? '');
                 $ptPostal        = (string) ($patientRow['postal_code'] ?? '7000');
-                $ptPhoneVerified = ($modal === 'Edit patient' && !is_provisional_patient($patientRow));
+                $ptPhoneVerified = !empty($oldPtForm['phone_verified']) || ($modal === 'Edit patient' && !is_provisional_patient($patientRow));
                 $ptPhone         = preg_replace('/[^0-9]/', '', (string) ($patientRow[2] ?? ''));
                 ?>
                 <input type="hidden" name="mrn" id="pt-field-mrn" value="<?= e($nextMrn) ?>">
@@ -436,7 +456,7 @@ $subtitle = match (true) {
 
                     <div class="form-grid three-col">
                         <?= field('First name *', 'first_name', 'First name', 'text', $pFirst, ['required' => true, 'id' => 'pt-first-name']) ?>
-                        <?= field('Middle name', 'middle_name', 'Optional', 'text', '', ['id' => 'pt-middle-name']) ?>
+                        <?= field('Middle name', 'middle_name', 'Optional', 'text', $pMiddle, ['id' => 'pt-middle-name']) ?>
                         <?= field('Last name *', 'last_name', 'Last name', 'text', $pLast, ['required' => true, 'id' => 'pt-last-name']) ?>
                     </div>
 
@@ -1353,9 +1373,14 @@ $subtitle = match (true) {
                     </div>
                 </div>
 
+                <?php if ($aStat !== 'For discharge'): ?>
+                    <div style="background:#fef2f2; border:1px solid #fecaca; border-radius:8px; padding:12px 14px; margin-bottom:14px; font-size:12.5px; color:#991b1b;">
+                        <strong>🚨 Medical Discharge Order Required:</strong> The attending physician has not yet marked this patient <code>For discharge</code> (current status: <code><?= e($aStat) ?></code>). A licensed physician must sign the Discharge Order in the Doctor Portal before Front Desk can release the bed.
+                    </div>
+                <?php endif; ?>
                 <?php if (!in_array($bClear, ['Cleared', 'Exception'], true)): ?>
                     <div style="background:#fef2f2; border:1px solid #fecaca; border-radius:8px; padding:12px 14px; margin-bottom:14px; font-size:12.5px; color:#991b1b;">
-                        <strong>⚠️ Billing Clearance Pending:</strong> The Cashier has not yet marked this admission as <code>Cleared</code> or <code>Exception</code>. You may only override if billing clearance has been verified at the Cashier window.
+                        <strong>⚠️ Billing Clearance Pending:</strong> The Cashier has not yet marked this admission as <code>Cleared</code> or <code>Exception</code>. Please settle all inpatient charges at the Cashier window first.
                     </div>
                 <?php endif; ?>
 
