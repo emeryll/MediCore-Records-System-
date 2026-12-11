@@ -44,25 +44,6 @@ INSERT INTO `accounts` (`id`, `user_id`, `first_name`, `middle_name`, `last_name
   (5, 'C-1001', 'Jae', 'Silvano', 'Evangelista', 'evangelistamerylljae@gmail.com', '$2y$10$uNapGdVaZl6dLOFGMh6dCel1JR4IlwOmdyL83r2FybfTve4hW2N9K', 'Cashier', 'Active', 'General Medicine', '', '', 'Oct 29, 2026 \302\267 12:51', 'Oct 29, 2026 \302\267 10:49', '');
 
 -- -------------------------------------------------------------
--- Table structure for `roles`
--- -------------------------------------------------------------
-CREATE TABLE roles (
-        id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY AUTO_INCREMENT,
-        role_name VARCHAR(60) NOT NULL UNIQUE,
-        description VARCHAR(255) NOT NULL DEFAULT '',
-        user_count INT NOT NULL DEFAULT 0,
-        permissions_json TEXT NOT NULL,
-        icon VARCHAR(40) NOT NULL DEFAULT 'shield'
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- Dumping data for table `roles`
-INSERT INTO `roles` (`id`, `role_name`, `description`, `user_count`, `permissions_json`, `icon`) VALUES
-  (141, 'Doctor', 'Clinical records and appointments', 1, '["View patients","Edit patients","View medical records","Edit medical records","Manage appointments","Manage admissions","Manage billing","View lab results"]', 'patient'),
-  (142, 'Staff', 'Registration, scheduling, admissions, and billing', 1, '["View patients","Edit patients","Manage appointments","Manage admissions","Manage billing"]', 'users'),
-  (143, 'Patient', 'Patient portal access for appointments, records, and billing', 1, '["View medical records","Manage appointments","View lab results"]', 'patient'),
-  (144, 'Cashier', 'Billing, payment collection, official receipts, and daily reports', 1, '["View patients","Manage billing"]', 'card');
-
--- -------------------------------------------------------------
 -- Table structure for `patients`
 -- -------------------------------------------------------------
 CREATE TABLE patients (
@@ -352,22 +333,6 @@ CREATE TABLE phone_otps (
         used INT NOT NULL DEFAULT 0,
         created_at INT NOT NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- -------------------------------------------------------------
--- Table structure for `password_resets`
--- -------------------------------------------------------------
-CREATE TABLE password_resets (
-        id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY AUTO_INCREMENT,
-        email VARCHAR(150) NOT NULL,
-        code_hash VARCHAR(255) NOT NULL,
-        expires_at INT NOT NULL,
-        used INT NOT NULL DEFAULT 0,
-        created_at INT NOT NULL
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- Dumping data for table `password_resets`
-INSERT INTO `password_resets` (`id`, `email`, `code_hash`, `expires_at`, `used`, `created_at`) VALUES
-  (2, 'solonmedea582@gmail.com', '$2y$10$zxzFQo2j5pxNXooaORHUGO3XyweSScq0Tds89a32GrY3HDtuCTJJq', 1793766494, 1, 1793765594);
 
 SET FOREIGN_KEY_CHECKS = 1;
 COMMIT;

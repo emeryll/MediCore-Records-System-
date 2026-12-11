@@ -194,10 +194,39 @@ $subtitle = match (true) {
         </div>
 
         <div class="modal-body">
+            <?php
+            $existingPatientsForDupCheck = [];
+            if ($isQuickProv || $isCompleteReg || $isPatient) {
+                $excludeOrigForDup = '';
+                if ($isCompleteReg || ($isPatient && $modal === 'Edit patient')) {
+                    $excludeOrigForDup = trim((string) ($patientRow[0] ?? ''));
+                }
+                foreach (patients_data() as $ptDup) {
+                    $ptDupName = trim((string) ($ptDup[0] ?? ''));
+                    if ($excludeOrigForDup !== '' && strcasecmp($ptDupName, $excludeOrigForDup) === 0) {
+                        continue;
+                    }
+                    $ptDupBdateRaw = trim((string) ($ptDup[1] ?? ($ptDup['birthdate'] ?? '')));
+                    $ptDupBdateYmd = ($ptDupBdateRaw !== '' && $ptDupBdateRaw !== '—' && strtotime($ptDupBdateRaw) !== false)
+                        ? date('Y-m-d', strtotime($ptDupBdateRaw))
+                        : '';
+                    $existingPatientsForDupCheck[] = [
+                        'full'   => preg_replace('/\s+/', ' ', strtolower($ptDupName)),
+                        'first'  => preg_replace('/\s+/', ' ', strtolower(trim((string) ($ptDup['first_name'] ?? '')))),
+                        'middle' => preg_replace('/\s+/', ' ', strtolower(trim((string) ($ptDup['middle_name'] ?? '')))),
+                        'last'   => preg_replace('/\s+/', ' ', strtolower(trim((string) ($ptDup['last_name'] ?? '')))),
+                        'dob'    => $ptDupBdateYmd,
+                    ];
+                }
+            }
+            ?>
             <?php if ($isQuickProv): ?>
                 <!-- SECTION 2.1: Quick Add (Provisional) for Phone-in Bookings -->
                 <div style="background:var(--amber-bg); border:1px solid var(--amber-border); border-radius:10px; padding:12px 16px; margin-bottom:16px; font-size:12.5px; color:var(--amber-text);">
                     <strong>📞 Phone-In Provisional Record:</strong> Collects basic details so you can hold an appointment slot. <strong>No MRN is issued yet</strong> — full registration and OTP phone verification will be completed when the patient arrives at the front desk.
+                </div>
+                <div id="qp-dup-err-banner" style="display:none; background:#fef2f2; border:1px solid #fecaca; color:#dc2626; border-radius:8px; padding:10px 14px; margin-bottom:14px; font-size:13px; font-weight:700;">
+                    Patient already exists.
                 </div>
                 <div class="form-grid three-col">
                     <?= field('First name *', 'first_name', 'First name', 'text', '', ['required' => true]) ?>
@@ -373,6 +402,39 @@ $subtitle = match (true) {
                             }
                         });
                     }
+
+                    var existingPatientsForDup = <?= json_encode($existingPatientsForDupCheck) ?>;
+                    var qpMainForm = document.getElementById('modal-main-form');
+                    var qpDupBanner = document.getElementById('qp-dup-err-banner');
+                    if (qpMainForm) {
+                        qpMainForm.addEventListener('submit', function(e) {
+                            var fnEl = qpMainForm.querySelector('[name="first_name"]');
+                            var mnEl = qpMainForm.querySelector('[name="middle_name"]');
+                            var lnEl = qpMainForm.querySelector('[name="last_name"]');
+                            var bdEl = qpMainForm.querySelector('[name="birthdate"]');
+                            var first = (fnEl ? fnEl.value : '').trim().toLowerCase().replace(/\s+/g, ' ');
+                            var mid   = (mnEl ? mnEl.value : '').trim().toLowerCase().replace(/\s+/g, ' ');
+                            var last  = (lnEl ? lnEl.value : '').trim().toLowerCase().replace(/\s+/g, ' ');
+                            var dob   = (bdEl ? bdEl.value : '').trim();
+                            var full  = (first + (mid ? ' ' + mid : '') + ' ' + last).trim().replace(/\s+/g, ' ');
+                            var noMid = (first + ' ' + last).trim().replace(/\s+/g, ' ');
+                            var isDup = existingPatientsForDup.some(function(p) {
+                                if (!dob || !p.dob || p.dob !== dob) return false;
+                                return (p.full === full)
+                                    || (p.full === noMid && (!mid || !p.middle || mid === p.middle))
+                                    || (p.first && p.last && p.first === first && p.last === last && (!mid || !p.middle || p.middle === mid));
+                            });
+                            if (isDup) {
+                                e.preventDefault();
+                                if (qpDupBanner) {
+                                    qpDupBanner.textContent = 'Patient already exists.';
+                                    qpDupBanner.style.display = 'block';
+                                } else {
+                                    alert('Patient already exists.');
+                                }
+                            }
+                        });
+                    }
                 })();
                 </script>
 
@@ -444,6 +506,9 @@ $subtitle = match (true) {
                      STEP 1: PERSONAL DETAILS
                      ============================================== -->
                 <div id="reg-step-pane-1" class="reg-step-pane">
+                    <div id="pt-dup-err-banner" style="display:none; background:#fef2f2; border:1px solid #fecaca; color:#dc2626; border-radius:8px; padding:10px 14px; margin-bottom:14px; font-size:13px; font-weight:700;">
+                        Patient already exists.
+                    </div>
                     <div style="background:var(--teal-50); border:1px solid var(--teal-200); border-radius:10px; padding:12px 16px; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
                         <div>
                             <span style="font-size:11px; text-transform:uppercase; font-weight:700; color:var(--teal-800); display:block;">
@@ -971,12 +1036,18 @@ $subtitle = match (true) {
                         }
                     }
 
+                    var existingPatientsForDup = <?= json_encode($existingPatientsForDupCheck) ?>;
+                    var ptDupBanner = document.getElementById('pt-dup-err-banner');
+
                     if (btnToStep2) {
                         btnToStep2.addEventListener('click', function () {
                             var fn = document.getElementById('pt-first-name') || document.querySelector('[name="first_name"]');
+                            var mn = document.getElementById('pt-middle-name') || document.querySelector('[name="middle_name"]');
                             var ln = document.getElementById('pt-last-name') || document.querySelector('[name="last_name"]');
                             var bd = document.getElementById('pt-birthdate') || document.querySelector('[name="birthdate"]');
                             var sx = document.getElementById('pt-sex') || document.querySelector('[name="sex"]');
+
+                            if (ptDupBanner) ptDupBanner.style.display = 'none';
 
                             if (!fn || !fn.value.trim()) {
                                 alert('Please enter the patient First name.');
@@ -998,6 +1069,29 @@ $subtitle = match (true) {
                                 if (sx) sx.focus();
                                 return;
                             }
+
+                            var first = fn.value.trim().toLowerCase().replace(/\s+/g, ' ');
+                            var mid   = (mn ? mn.value : '').trim().toLowerCase().replace(/\s+/g, ' ');
+                            var last  = ln.value.trim().toLowerCase().replace(/\s+/g, ' ');
+                            var dob   = bd.value.trim();
+                            var full  = (first + (mid ? ' ' + mid : '') + ' ' + last).trim().replace(/\s+/g, ' ');
+                            var noMid = (first + ' ' + last).trim().replace(/\s+/g, ' ');
+                            var isDup = existingPatientsForDup.some(function(p) {
+                                if (!dob || !p.dob || p.dob !== dob) return false;
+                                return (p.full === full)
+                                    || (p.full === noMid && (!mid || !p.middle || mid === p.middle))
+                                    || (p.first && p.last && p.first === first && p.last === last && (!mid || !p.middle || p.middle === mid));
+                            });
+                            if (isDup) {
+                                if (ptDupBanner) {
+                                    ptDupBanner.textContent = 'Patient already exists.';
+                                    ptDupBanner.style.display = 'block';
+                                } else {
+                                    alert('Patient already exists.');
+                                }
+                                return;
+                            }
+
                             goToStep(2);
                         });
                     }
@@ -1058,6 +1152,11 @@ $subtitle = match (true) {
 
                     function closeOtpModal() {
                         if (otpModal) otpModal.style.display = 'none';
+                        var banners = document.querySelectorAll('.sim-sms-banner');
+                        for (var i = 0; i < banners.length; i++) {
+                            banners[i].remove();
+                        }
+                        try { fetch('index.php?clear_sim=1&ajax=1'); } catch (e) {}
                     }
 
                     if (btnCancelOtp) btnCancelOtp.addEventListener('click', closeOtpModal);
@@ -1300,15 +1399,31 @@ $subtitle = match (true) {
 
             <?php elseif ($isAdmit): ?>
                 <?php
-                $preBedId = trim((string) ($_GET['bed_id'] ?? ''));
-                $regPatients = ['Select Registered patient'];
-                $provNames   = [];
+                $preBedId     = trim((string) ($_GET['bed_id'] ?? ''));
+                $prePtQuery   = trim((string) ($_GET['patient'] ?? ($_GET['pt_q'] ?? '')));
+                $regPtsJson   = [];
+                $provNames    = [];
+                $preSelectedPt = null;
                 foreach ($state['patients'] ?? [] as $pt) {
+                    if (($pt['status'] ?? '') === 'Archived') {
+                        continue;
+                    }
                     if (is_provisional_patient($pt)) {
-                        $provNames[] = $pt[0];
+                        $provNames[] = (string) $pt[0];
                     } else {
-                        $mrn = patient_mrn_display($pt);
-                        $regPatients[$pt[0]] = $pt[0] . ' (' . $mrn . ' · DOB: ' . format_birthdate($pt[1] ?? '') . ')';
+                        $mrn = (string) patient_mrn_display($pt);
+                        $dob = format_birthdate((string) ($pt[1] ?? ''));
+                        $sex = (string) ($pt[5] ?? '—');
+                        $item = [
+                            'name' => (string) $pt[0],
+                            'mrn'  => $mrn,
+                            'dob'  => $dob,
+                            'sex'  => $sex,
+                        ];
+                        $regPtsJson[] = $item;
+                        if ($prePtQuery !== '' && (strcasecmp((string) $pt[0], $prePtQuery) === 0 || strcasecmp($mrn, $prePtQuery) === 0)) {
+                            $preSelectedPt = $item;
+                        }
                     }
                 }
                 ?>
@@ -1318,17 +1433,136 @@ $subtitle = match (true) {
                     </div>
                 <?php endif; ?>
 
-                <label class="field">
-                    <span class="field-label">Registered Patient (with MRN) *</span>
-                    <span class="input-wrap">
-                        <select name="patient" required>
-                            <?php foreach ($regPatients as $k => $lbl): ?>
-                                <option value="<?= e(is_int($k) ? '' : $k) ?>"><?= e($lbl) ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                        <?= icon('down', 16) ?>
-                    </span>
-                </label>
+                <div class="field" style="margin-bottom:14px;">
+                    <span class="field-label">Registered Patient (Search by MRN or Name) <span style="color:#dc2626;">*</span></span>
+                    <input type="hidden" name="patient" id="admit-patient-hidden" value="<?= e($preSelectedPt['name'] ?? '') ?>">
+                    <div style="display:flex; gap:8px; align-items:center;">
+                        <span class="input-wrap" style="flex:1;">
+                            <input type="text"
+                                   name="patient_search"
+                                   id="admit-patient-search-input"
+                                   placeholder="Enter MRN (e.g. MRN-1001) or Patient Name..."
+                                   value="<?= e($preSelectedPt ? ($preSelectedPt['name'] . ' (' . $preSelectedPt['mrn'] . ')') : $prePtQuery) ?>"
+                                   autocomplete="off">
+                        </span>
+                        <button type="button" id="admit-patient-search-btn" class="btn btn-primary" style="height:40px; padding:0 16px; white-space:nowrap;">
+                            <?= icon('search', 16) ?> <span>Search</span>
+                        </button>
+                    </div>
+                    <small class="field-hint">Type the patient's MRN or name and click <strong>Search</strong> to select a Registered patient.</small>
+
+                    <!-- Selected Patient Confirmation Badge -->
+                    <div id="admit-patient-selected-card" style="<?= $preSelectedPt ? 'display:flex;' : 'display:none;' ?> align-items:center; justify-content:space-between; gap:10px; margin-top:10px; padding:10px 14px; background:var(--teal-50); border:1px solid var(--teal-200); border-radius:8px; font-size:13px;">
+                        <div>
+                            <span style="font-size:11px; text-transform:uppercase; font-weight:700; color:var(--teal-800); display:block;">Selected Patient for Admission</span>
+                            <strong id="admit-selected-name" style="color:var(--navy-900);"><?= e($preSelectedPt['name'] ?? '') ?></strong>
+                            <span id="admit-selected-meta" style="color:var(--gray-600); font-size:12px; margin-left:6px;">
+                                <?= $preSelectedPt ? ('(' . e($preSelectedPt['mrn']) . ' · DOB: ' . e($preSelectedPt['dob']) . ')') : '' ?>
+                            </span>
+                        </div>
+                        <button type="button" id="admit-clear-patient-btn" class="btn btn-secondary btn-sm" style="height:28px; font-size:11.5px;">Change</button>
+                    </div>
+
+                    <!-- Search Results Box -->
+                    <div id="admit-patient-results" style="display:none; margin-top:8px; border:1px solid var(--gray-200); border-radius:8px; background:#fff; max-height:210px; overflow-y:auto; box-shadow:0 4px 12px rgba(15,23,42,0.06);"></div>
+                </div>
+
+                <script>
+                (function () {
+                    var pts        = <?= json_encode($regPtsJson, JSON_UNESCAPED_UNICODE) ?>;
+                    var provs      = <?= json_encode($provNames, JSON_UNESCAPED_UNICODE) ?>;
+                    var sInput     = document.getElementById('admit-patient-search-input');
+                    var sBtn       = document.getElementById('admit-patient-search-btn');
+                    var hInput     = document.getElementById('admit-patient-hidden');
+                    var resBox     = document.getElementById('admit-patient-results');
+                    var selCard    = document.getElementById('admit-patient-selected-card');
+                    var selName    = document.getElementById('admit-selected-name');
+                    var selMeta    = document.getElementById('admit-selected-meta');
+                    var clearBtn   = document.getElementById('admit-clear-patient-btn');
+
+                    function selectPatient(pt) {
+                        hInput.value = pt.name;
+                        sInput.value = pt.name + ' (' + pt.mrn + ')';
+                        selName.textContent = pt.name;
+                        selMeta.textContent = '(' + pt.mrn + ' · DOB: ' + pt.dob + ' · ' + pt.sex + ')';
+                        selCard.style.display = 'flex';
+                        resBox.style.display = 'none';
+                    }
+
+                    function runSearch() {
+                        var q = (sInput.value || '').trim().toLowerCase();
+                        var qDigits = q.replace(/[^0-9]/g, '');
+                        resBox.innerHTML = '';
+
+                        var matches = pts.filter(function (p) {
+                            if (q === '') return true;
+                            var pName = p.name.toLowerCase();
+                            var pMrn  = p.mrn.toLowerCase();
+                            var pDigits = pMrn.replace(/[^0-9]/g, '');
+                            return pName.indexOf(q) !== -1 || pMrn.indexOf(q) !== -1 || (qDigits !== '' && pDigits.indexOf(qDigits) !== -1);
+                        });
+
+                        if (matches.length === 0) {
+                            var isProvMatch = provs.some(function (pn) { return q !== '' && pn.toLowerCase().indexOf(q) !== -1; });
+                            var msg = isProvMatch
+                                ? 'That patient is still Provisional (no MRN yet). Please complete their registration first.'
+                                : 'No Registered patient found matching "' + (sInput.value || '') + '".';
+                            resBox.innerHTML = '<div style="padding:12px 14px; font-size:12.5px; color:#b91c1c; background:#fef2f2;">' + msg + '</div>';
+                            resBox.style.display = 'block';
+                            return;
+                        }
+
+                        matches.forEach(function (p) {
+                            var row = document.createElement('div');
+                            row.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 14px; border-bottom:1px solid var(--gray-100); cursor:pointer; font-size:13px;';
+                            row.onmouseover = function () { row.style.background = 'var(--teal-50)'; };
+                            row.onmouseout  = function () { row.style.background = '#fff'; };
+
+                            var info = document.createElement('div');
+                            info.innerHTML = '<strong style="color:var(--navy-900);">' + p.name + '</strong> '
+                                + '<code style="font-size:12px; color:var(--teal-800); background:var(--teal-50); padding:2px 6px; border-radius:4px; margin-left:4px;">' + p.mrn + '</code>'
+                                + '<div style="font-size:11.5px; color:var(--gray-500); margin-top:2px;">DOB: ' + p.dob + ' · Sex: ' + p.sex + '</div>';
+
+                            var pickBtn = document.createElement('button');
+                            pickBtn.type = 'button';
+                            pickBtn.className = 'btn btn-primary btn-sm';
+                            pickBtn.style.cssText = 'height:28px; font-size:12px; padding:0 12px;';
+                            pickBtn.textContent = 'Select';
+
+                            row.onclick = function () { selectPatient(p); };
+                            row.appendChild(info);
+                            row.appendChild(pickBtn);
+                            resBox.appendChild(row);
+                        });
+                        resBox.style.display = 'block';
+                    }
+
+                    if (sBtn) {
+                        sBtn.addEventListener('click', runSearch);
+                    }
+                    if (sInput) {
+                        sInput.addEventListener('keydown', function (e) {
+                            if (e.key === 'Enter') {
+                                e.preventDefault();
+                                runSearch();
+                            }
+                        });
+                        sInput.addEventListener('input', function () {
+                            hInput.value = '';
+                            selCard.style.display = 'none';
+                        });
+                    }
+                    if (clearBtn) {
+                        clearBtn.addEventListener('click', function () {
+                            hInput.value = '';
+                            sInput.value = '';
+                            selCard.style.display = 'none';
+                            sInput.focus();
+                            runSearch();
+                        });
+                    }
+                })();
+                </script>
 
                 <label class="field">
                     <span class="field-label">Select Vacant Hospital Bed *</span>
@@ -1428,7 +1662,7 @@ $subtitle = match (true) {
                     <div style="flex:1; min-width:0;">
                         <h3 style="margin:0 0 6px; font-size:18px; color:var(--navy-900);">
                             <?= e($uName) ?>
-                            <?php if ($uRole === 'Patient'): ?><code style="font-size:13px;">MRN: <?= e($uId) ?></code><?php endif; ?>
+                            <?php if ($uRole === 'Patient'): ?><code style="font-size:13px;">MRN: <?= e(!empty($userRow['mrn']) ? format_mrn((string) $userRow['mrn']) : format_mrn((string) $uId)) ?></code><?php endif; ?>
                         </h3>
                         <span style="display:inline-block; padding:3px 10px; border-radius:999px; background:#fff; border:1px solid var(--teal-300); color:var(--teal-800); font-size:12px; font-weight:700; margin-right:6px;"><?= e($uRole) ?></span>
                         <span style="display:inline-block; padding:3px 10px; border-radius:999px; background:<?= $tone[0] ?>; color:<?= $tone[1] ?>; font-size:12px; font-weight:700;"><?= e($tone[2]) ?></span>
@@ -1437,15 +1671,15 @@ $subtitle = match (true) {
 
                 <strong style="display:block; font-size:12.5px; color:var(--navy-900); text-transform:uppercase; margin-bottom:8px;">Contact &amp; Personal</strong>
                 <?php
-                $uAddress = (string) ($userAcc['address'] ?? ($userRow['address'] ?? ''));
-                if ($uAddress === '') {
+                $uAddress = (string) ($userRow['address'] ?? ($userAcc['address'] ?? ''));
+                if ($uAddress === '' || $uAddress === '—') {
                     $uAddress = implode(', ', array_filter([
-                        (string) ($userAcc['street'] ?? ($userRow['street'] ?? '')),
-                        (string) ($userAcc['barangay'] ?? ($userRow['barangay'] ?? '')),
-                        (string) ($userAcc['city'] ?? ($userRow['city'] ?? '')),
-                        (string) ($userAcc['province'] ?? ($userRow['province'] ?? '')),
-                        (string) ($userAcc['country'] ?? ($userRow['country'] ?? '')),
-                        (string) ($userAcc['postal_code'] ?? ($userRow['postal_code'] ?? '')),
+                        (string) ($userRow['street'] ?? ($userAcc['street'] ?? '')),
+                        (string) ($userRow['barangay'] ?? ($userAcc['barangay'] ?? '')),
+                        (string) ($userRow['city'] ?? ($userAcc['city'] ?? '')),
+                        (string) ($userRow['province'] ?? ($userAcc['province'] ?? '')),
+                        (string) ($userRow['country'] ?? ($userAcc['country'] ?? '')),
+                        (string) ($userRow['postal_code'] ?? ($userAcc['postal_code'] ?? '')),
                     ]));
                 }
                 ?>
@@ -1456,11 +1690,11 @@ $subtitle = match (true) {
                     <?= $detail('Sex', $dash($uSex)) ?>
                     <div style="grid-column: 1 / -1;">
                         <?= $detail('Residential Address', $dash($uAddress)) ?>
-                        <?php if ($uRole === 'Patient' && in_array($role, ['Admin', 'Staff'], true)): ?>
+                        <?php if ($uRole === 'Patient' && $role === 'Staff'): ?>
                             <div style="margin-top:8px;">
-                                <a href="<?= e(url(['page' => 'users', 'modal' => ($role === 'Admin' ? 'Correct patient address' : 'Edit patient address'), 'patient' => $uName, 'user_id' => $uId])) ?>" class="btn btn-secondary btn-sm" style="display:inline-flex; align-items:center; gap:5px; font-size:12px; height:28px;">
+                                <a href="<?= e(url(['page' => 'users', 'modal' => 'Edit patient address', 'patient' => $uName, 'user_id' => $uId])) ?>" class="btn btn-secondary btn-sm" style="display:inline-flex; align-items:center; gap:5px; font-size:12px; height:28px;">
                                     <?= icon('edit', 14) ?>
-                                    <span><?= $role === 'Admin' ? 'Correct Patient Address' : 'Edit Patient Address' ?></span>
+                                    <span>Edit Patient Address</span>
                                 </a>
                             </div>
                         <?php elseif ($role === 'Admin' && in_array($uRole, ['Doctor', 'Staff', 'Cashier', 'Admin'], true) && strcasecmp((string) $uId, (string) ($_SESSION['user_id'] ?? '')) !== 0): ?>
@@ -1489,7 +1723,7 @@ $subtitle = match (true) {
                 $uFirst      = (string) ($userAcc['first_name'] ?? ($userRow['first_name'] ?? ($nameSplit['first_name'] ?? '')));
                 $uMiddle     = (string) ($userAcc['middle_name'] ?? ($userRow['middle_name'] ?? ($nameSplit['middle_name'] ?? '')));
                 $uLast       = (string) ($userAcc['last_name'] ?? ($userRow['last_name'] ?? ($nameSplit['last_name'] ?? '')));
-                $currentRole = (string) ($_GET['role'] ?? ($userRow[2] ?? 'Doctor'));
+                $currentRole = (string) ($_GET['role'] ?? ($userRow[2] ?? 'Staff'));
                 $uPhone      = (string) ($userRow[11] ?? ($userRow['phone'] ?? ''));
                 $uDob        = (string) ($userRow[10] ?? '');
                 $uSex        = (string) ($userRow['sex'] ?? ($userRow[12] ?? ''));
@@ -1500,118 +1734,205 @@ $subtitle = match (true) {
                 $uStreet     = (string) ($userAcc['street'] ?? ($userRow['street'] ?? ''));
                 $uPostal     = (string) ($userAcc['postal_code'] ?? ($userRow['postal_code'] ?? '7000'));
                 $uAddress    = (string) ($userAcc['address'] ?? ($userRow['address'] ?? ''));
+                $isEditUser  = ($modal === 'Edit user');
                 ?>
-                <?php $isEditUser = ($modal === 'Edit user'); ?>
-                <div class="form-grid">
-                    <?php if ($isEditUser): ?>
+
+                <!-- 2-STEP PROGRESS BAR -->
+                <div class="patient-reg-stepper" style="display:flex; align-items:center; justify-content:space-between; margin-bottom:18px; background:#f8fafc; border:1px solid var(--gray-200); border-radius:10px; padding:10px 18px;">
+                    <div id="usr-step-tab-1" class="step-tab active" style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+                        <span id="usr-step-num-1" style="width:26px; height:26px; border-radius:50%; background:var(--teal-600); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:12px;">1</span>
+                        <span id="usr-step-label-1" style="font-size:13px; font-weight:700; color:var(--teal-800);">1. Account &amp; Personal Details</span>
+                    </div>
+                    <div style="flex:1; height:2px; background:var(--gray-200); margin:0 14px;"></div>
+                    <div id="usr-step-tab-2" class="step-tab" style="display:flex; align-items:center; gap:8px; opacity:0.55; cursor:pointer;">
+                        <span id="usr-step-num-2" style="width:26px; height:26px; border-radius:50%; background:var(--gray-300); color:var(--gray-700); display:flex; align-items:center; justify-content:center; font-weight:700; font-size:12px;">2</span>
+                        <span id="usr-step-label-2" style="font-size:13px; font-weight:600; color:var(--gray-700);">2. Residential Address</span>
+                    </div>
+                </div>
+
+                <!-- STEP 1: ACCOUNT & PERSONAL DETAILS -->
+                <div id="usr-step-pane-1">
+                    <div class="form-grid">
+                        <?php if ($isEditUser): ?>
+                            <label class="field">
+                                <span class="field-label">Role</span>
+                                <span class="input-wrap"><input type="text" value="<?= e($currentRole) ?>" readonly style="background:var(--gray-50);"></span>
+                                <input type="hidden" name="role" id="user_role_select" value="<?= e($currentRole) ?>">
+                            </label>
+                        <?php else: ?>
+                            <?= select_field('Role *', 'role', ['Doctor', 'Staff', 'Cashier', 'Admin'], $currentRole, ['id' => 'user_role_select']) ?>
+                        <?php endif; ?>
+                        <?= field('Email Address *', 'email', 'employee@westmetro.ph', 'email', (string) ($userRow[1] ?? ''), ['required' => true]) ?>
+                    </div>
+                    <div class="form-grid three-col">
+                        <?= field('First name *', 'first_name', 'First name', 'text', $uFirst, ['required' => true]) ?>
+                        <?= field('Middle name', 'middle_name', 'Optional', 'text', $uMiddle) ?>
+                        <?= field('Last name *', 'last_name', 'Last name', 'text', $uLast, ['required' => true]) ?>
+                    </div>
+                    <div class="form-grid three-col">
+                        <?= field('Mobile Number *', 'phone', '09XXXXXXXXX', 'tel', $uPhone, ['required' => true]) ?>
                         <label class="field">
-                            <span class="field-label">Role</span>
-                            <span class="input-wrap"><input type="text" value="<?= e($currentRole) ?>" readonly style="background:var(--gray-50);"></span>
-                            <input type="hidden" name="role" id="user_role_select" value="<?= e($currentRole) ?>">
+                            <span class="field-label">Birthdate *</span>
+                            <span class="input-wrap">
+                                <input type="date" name="birthdate" value="<?= e($uDob) ?>" placeholder="YYYY-MM-DD" max="<?= date('Y-m-d') ?>" required>
+                            </span>
                         </label>
-                    <?php else: ?>
-                        <?= select_field('Role *', 'role', ['Doctor', 'Staff', 'Cashier', 'Admin'], $currentRole, ['id' => 'user_role_select']) ?>
+                        <label class="field">
+                            <span class="field-label">Sex *</span>
+                            <span class="input-wrap">
+                                <select name="sex" required>
+                                    <option value="" disabled <?= $uSex === '' ? 'selected' : '' ?> hidden>Select sex</option>
+                                    <option value="Female" <?= $uSex === 'Female' ? 'selected' : '' ?>>Female</option>
+                                    <option value="Male" <?= $uSex === 'Male' ? 'selected' : '' ?>>Male</option>
+                                </select>
+                                <?= icon('down', 16) ?>
+                            </span>
+                        </label>
+                    </div>
+
+                    <div id="doctor_fields_row" class="form-grid three-col" style="<?= $currentRole === 'Doctor' ? 'margin-top:14px;' : 'display:none; margin-top:14px;' ?>">
+                        <label class="field">
+                            <span class="field-label">Department *</span>
+                            <span class="input-wrap">
+                                <select name="department" id="doc_dept_field" <?= $currentRole === 'Doctor' ? 'required' : '' ?>>
+                                    <option value="" disabled <?= empty($userRow[5]) ? 'selected' : '' ?> hidden>Select department</option>
+                                    <?php foreach (array_column($state['crud']['departments'] ?? [], 0) ?: ['Cardiology', 'Internal Medicine', 'Pediatrics & Neonatology', 'Obstetrics & Gynecology', 'General Surgery', 'Orthopedics', 'Emergency Medicine', 'Nephrology & Hemodialysis', 'Radiology & Diagnostic Imaging'] as $deptOpt): ?>
+                                        <option value="<?= e($deptOpt) ?>" <?= ($userRow[5] ?? '') === $deptOpt ? 'selected' : '' ?>><?= e($deptOpt) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <?= icon('down', 16) ?>
+                            </span>
+                        </label>
+                        <label class="field">
+                            <span class="field-label">Specialty *</span>
+                            <span class="input-wrap">
+                                <input type="text" name="specialty" id="doc_spec_field" placeholder="e.g. Interventional Cardiology" value="<?= e($userRow[6] ?? '') ?>" <?= $currentRole === 'Doctor' ? 'required' : '' ?>>
+                            </span>
+                        </label>
+                        <label class="field">
+                            <span class="field-label">PRC License No. *</span>
+                            <span class="input-wrap">
+                                <input type="text" name="license" id="doc_license_field" placeholder="e.g. PRC-0108492" value="<?= e($userRow[9] ?? '') ?>" <?= $currentRole === 'Doctor' ? 'required' : '' ?>>
+                            </span>
+                        </label>
+                    </div>
+
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:20px; padding-top:14px; border-top:1px solid var(--gray-200);">
+                        <a href="<?= e($closeUrl) ?>" class="btn btn-secondary">Close</a>
+                        <button type="button" id="usr-btn-to-step-2" class="btn btn-primary" style="display:inline-flex; align-items:center; gap:6px;">
+                            <span>Next: Residential Address</span>
+                            <?= icon('arrow', 16) ?>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- STEP 2: RESIDENTIAL ADDRESS -->
+                <div id="usr-step-pane-2" style="display:none;">
+                    <div class="form-grid">
+                        <label class="field">
+                            <span class="field-label">Country <span style="color:#dc2626;">*</span></span>
+                            <span class="input-wrap"><select name="country" id="usr-country-select" required></select><?= icon('down', 16) ?></span>
+                        </label>
+                        <label class="field">
+                            <span class="field-label">Province / Region <span style="color:#dc2626;">*</span></span>
+                            <span class="input-wrap"><select name="province" id="usr-province-select" required></select><?= icon('down', 16) ?></span>
+                        </label>
+                    </div>
+                    <div class="form-grid">
+                        <label class="field">
+                            <span class="field-label">City / Municipality <span style="color:#dc2626;">*</span></span>
+                            <span class="input-wrap"><select name="city" id="usr-city-select" required></select><?= icon('down', 16) ?></span>
+                        </label>
+                        <label class="field">
+                            <span class="field-label">Barangay / District <span style="color:#dc2626;">*</span></span>
+                            <span class="input-wrap"><select name="barangay" id="usr-barangay-select" required></select><?= icon('down', 16) ?></span>
+                        </label>
+                    </div>
+                    <div class="form-grid" style="grid-template-columns: 2fr 1fr;">
+                        <label class="field">
+                            <span class="field-label">House No., Street, Building <span style="color:#dc2626;">*</span></span>
+                            <span class="input-wrap"><input type="text" name="street" id="usr-street-input" placeholder="e.g. 123 Camins Road" value="<?= e($uStreet) ?>" required></span>
+                        </label>
+                        <label class="field">
+                            <span class="field-label">Postal / ZIP Code</span>
+                            <span class="input-wrap"><input type="text" name="postal_code" id="usr-postal-input" placeholder="e.g. 7000" value="<?= e($uPostal) ?>"></span>
+                        </label>
+                    </div>
+                    <input type="hidden" name="address" id="usr-address-full" value="<?= e($uAddress) ?>">
+
+                    <?php if ($isEditUser): ?>
+                        <label class="field" style="margin-top:14px; display:block;">
+                            <span class="field-label">Reason for editing <span style="color:#dc2626;">*</span></span>
+                            <span class="input-wrap"><textarea name="reason" rows="2" minlength="5" required placeholder="State why these details are being changed (recorded in the audit log)" style="width:100%;"></textarea></span>
+                        </label>
                     <?php endif; ?>
-                    <?= field('Email Address *', 'email', 'employee@westmetro.ph', 'email', (string) ($userRow[1] ?? ''), ['required' => true]) ?>
-                </div>
-                <div class="form-grid three-col">
-                    <?= field('First name *', 'first_name', 'First name', 'text', $uFirst, ['required' => true]) ?>
-                    <?= field('Middle name', 'middle_name', 'Optional', 'text', $uMiddle) ?>
-                    <?= field('Last name *', 'last_name', 'Last name', 'text', $uLast, ['required' => true]) ?>
-                </div>
-                <div class="form-grid three-col">
-                    <?= field('Mobile Number *', 'phone', '09XXXXXXXXX', 'tel', $uPhone, ['required' => true]) ?>
-                    <label class="field">
-                        <span class="field-label">Birthdate *</span>
-                        <span class="input-wrap">
-                            <input type="date" name="birthdate" value="<?= e($uDob) ?>" placeholder="YYYY-MM-DD" max="<?= date('Y-m-d') ?>" required>
-                        </span>
-                    </label>
-                    <label class="field">
-                        <span class="field-label">Sex *</span>
-                        <span class="input-wrap">
-                            <select name="sex" required>
-                                <option value="" disabled <?= $uSex === '' ? 'selected' : '' ?> hidden>Select sex</option>
-                                <option value="Female" <?= $uSex === 'Female' ? 'selected' : '' ?>>Female</option>
-                                <option value="Male" <?= $uSex === 'Male' ? 'selected' : '' ?>>Male</option>
-                            </select>
-                            <?= icon('down', 16) ?>
-                        </span>
-                    </label>
+
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:20px; padding-top:14px; border-top:1px solid var(--gray-200);">
+                        <button type="button" id="usr-btn-back-step-1" class="btn btn-secondary">← Back</button>
+                        <button type="submit" class="btn btn-primary">
+                            <?= icon('check', 16) ?>
+                            <span><?= $isEditUser ? 'Save Account Changes' : 'Save &amp; Send Activation Link' ?></span>
+                        </button>
+                    </div>
                 </div>
 
-                <div style="margin-top:14px; margin-bottom:6px; font-weight:700; font-size:12px; text-transform:uppercase; letter-spacing:.5px; color:var(--navy-900);">Residential Address</div>
-                <div class="form-grid">
-                    <label class="field">
-                        <span class="field-label">Country <span style="color:#dc2626;">*</span></span>
-                        <span class="input-wrap"><select name="country" id="usr-country-select" required></select><?= icon('down', 16) ?></span>
-                    </label>
-                    <label class="field">
-                        <span class="field-label">Province / Region <span style="color:#dc2626;">*</span></span>
-                        <span class="input-wrap"><select name="province" id="usr-province-select" required></select><?= icon('down', 16) ?></span>
-                    </label>
-                </div>
-                <div class="form-grid">
-                    <label class="field">
-                        <span class="field-label">City / Municipality <span style="color:#dc2626;">*</span></span>
-                        <span class="input-wrap"><select name="city" id="usr-city-select" required></select><?= icon('down', 16) ?></span>
-                    </label>
-                    <label class="field">
-                        <span class="field-label">Barangay / District <span style="color:#dc2626;">*</span></span>
-                        <span class="input-wrap"><select name="barangay" id="usr-barangay-select" required></select><?= icon('down', 16) ?></span>
-                    </label>
-                </div>
-                <div class="form-grid" style="grid-template-columns: 2fr 1fr;">
-                    <label class="field">
-                        <span class="field-label">House No., Street, Building <span style="color:#dc2626;">*</span></span>
-                        <span class="input-wrap"><input type="text" name="street" id="usr-street-input" placeholder="e.g. 123 Camins Road" value="<?= e($uStreet) ?>" required></span>
-                    </label>
-                    <label class="field">
-                        <span class="field-label">Postal / ZIP Code</span>
-                        <span class="input-wrap"><input type="text" name="postal_code" id="usr-postal-input" placeholder="e.g. 7000" value="<?= e($uPostal) ?>"></span>
-                    </label>
-                </div>
-                <input type="hidden" name="address" id="usr-address-full" value="<?= e($uAddress) ?>">
-
-                <div id="doctor_fields_row" class="form-grid three-col" style="<?= $currentRole === 'Doctor' ? 'margin-top:14px;' : 'display:none; margin-top:14px;' ?>">
-                    <label class="field">
-                        <span class="field-label">Department *</span>
-                        <span class="input-wrap">
-                            <select name="department" id="doc_dept_field" <?= $currentRole === 'Doctor' ? 'required' : '' ?>>
-                                <option value="" disabled <?= empty($userRow[5]) ? 'selected' : '' ?> hidden>Select department</option>
-                                <?php foreach (array_column($state['crud']['departments'] ?? [], 0) ?: ['Cardiology', 'Internal Medicine', 'Pediatrics & Neonatology', 'Obstetrics & Gynecology', 'General Surgery', 'Orthopedics', 'Emergency Medicine', 'Nephrology & Hemodialysis', 'Radiology & Diagnostic Imaging'] as $deptOpt): ?>
-                                    <option value="<?= e($deptOpt) ?>" <?= ($userRow[5] ?? '') === $deptOpt ? 'selected' : '' ?>><?= e($deptOpt) ?></option>
-                                <?php endforeach; ?>
-                            </select>
-                            <?= icon('down', 16) ?>
-                        </span>
-                    </label>
-                    <label class="field">
-                        <span class="field-label">Specialty *</span>
-                        <span class="input-wrap">
-                            <input type="text" name="specialty" id="doc_spec_field" placeholder="e.g. Interventional Cardiology" value="<?= e($userRow[6] ?? '') ?>" <?= $currentRole === 'Doctor' ? 'required' : '' ?>>
-                        </span>
-                    </label>
-                    <label class="field">
-                        <span class="field-label">PRC License No. *</span>
-                        <span class="input-wrap">
-                            <input type="text" name="license" id="doc_license_field" placeholder="e.g. PRC-0108492" value="<?= e($userRow[9] ?? '') ?>" <?= $currentRole === 'Doctor' ? 'required' : '' ?>>
-                        </span>
-                    </label>
-                </div>
-                <?php if ($isEditUser): ?>
-                    <label class="field" style="margin-top:14px; display:block;">
-                        <span class="field-label">Reason for editing <span style="color:#dc2626;">*</span></span>
-                        <span class="input-wrap"><textarea name="reason" rows="3" minlength="5" required placeholder="State why these details are being changed (recorded in the audit log)" style="width:100%;"></textarea></span>
-                    </label>
-                <?php endif; ?>
                 <script>
                 (function() {
-                    var roleSel = document.getElementById('user_role_select');
-                    var docRow  = document.getElementById('doctor_fields_row');
-                    var deptIn  = document.getElementById('doc_dept_field');
-                    var specIn  = document.getElementById('doc_spec_field');
-                    var licIn   = document.getElementById('doc_license_field');
+                    var roleSel  = document.getElementById('user_role_select');
+                    var docRow   = document.getElementById('doctor_fields_row');
+                    var deptIn   = document.getElementById('doc_dept_field');
+                    var specIn   = document.getElementById('doc_spec_field');
+                    var licIn    = document.getElementById('doc_license_field');
+                    var pane1    = document.getElementById('usr-step-pane-1');
+                    var pane2    = document.getElementById('usr-step-pane-2');
+                    var tab1     = document.getElementById('usr-step-tab-1');
+                    var tab2     = document.getElementById('usr-step-tab-2');
+                    var num1     = document.getElementById('usr-step-num-1');
+                    var num2     = document.getElementById('usr-step-num-2');
+                    var lbl1     = document.getElementById('usr-step-label-1');
+                    var lbl2     = document.getElementById('usr-step-label-2');
+                    var btnNext  = document.getElementById('usr-btn-to-step-2');
+                    var btnBack  = document.getElementById('usr-btn-back-step-1');
+
+                    function showUsrStep(step) {
+                        if (step === 2) {
+                            var step1Inputs = pane1.querySelectorAll('input, select');
+                            for (var i = 0; i < step1Inputs.length; i++) {
+                                if (step1Inputs[i].offsetParent !== null && !step1Inputs[i].checkValidity()) {
+                                    step1Inputs[i].reportValidity();
+                                    return;
+                                }
+                            }
+                            pane1.style.display = 'none';
+                            pane2.style.display = 'block';
+                            tab1.style.opacity = '0.7';
+                            tab2.style.opacity = '1';
+                            num1.style.background = 'var(--teal-100)';
+                            num1.style.color = 'var(--teal-800)';
+                            lbl1.style.fontWeight = '600';
+                            num2.style.background = 'var(--teal-600)';
+                            num2.style.color = '#fff';
+                            lbl2.style.color = 'var(--teal-800)';
+                            lbl2.style.fontWeight = '700';
+                        } else {
+                            pane2.style.display = 'none';
+                            pane1.style.display = 'block';
+                            tab1.style.opacity = '1';
+                            tab2.style.opacity = '0.55';
+                            num1.style.background = 'var(--teal-600)';
+                            num1.style.color = '#fff';
+                            lbl1.style.fontWeight = '700';
+                            num2.style.background = 'var(--gray-300)';
+                            num2.style.color = 'var(--gray-700)';
+                            lbl2.style.color = 'var(--gray-700)';
+                            lbl2.style.fontWeight = '600';
+                        }
+                    }
+
+                    if (btnNext) btnNext.addEventListener('click', function () { showUsrStep(2); });
+                    if (btnBack) btnBack.addEventListener('click', function () { showUsrStep(1); });
+                    if (tab1) tab1.addEventListener('click', function () { showUsrStep(1); });
+                    if (tab2) tab2.addEventListener('click', function () { showUsrStep(2); });
 
                     function toggleDoctorFields() {
                         if (!roleSel || !docRow) return;
@@ -1748,7 +2069,7 @@ $subtitle = match (true) {
             <?php endif; ?>
         </div>
 
-        <div class="modal-actions" <?= ($isCompleteReg || $isPatient) ? 'style="display:none;"' : '' ?>>
+        <div class="modal-actions" <?= ($isCompleteReg || $isPatient || $isUser) ? 'style="display:none;"' : '' ?>>
             <?= button('Close', ['variant' => 'secondary', 'href' => $closeUrl]) ?>
             <?php if (!$isUserDetail && !($isCorrectPtAddr && $isCoiBlocked)): ?>
                 <button type="submit" class="btn btn-primary">

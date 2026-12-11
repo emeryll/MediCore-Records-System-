@@ -67,7 +67,7 @@ $unread = count(array_filter($notes, static fn ($n) => is_array($n) && empty($n[
         <header class="topbar">
             <button type="button" class="icon-btn nav-toggle" id="nav-toggle" aria-label="Open menu" aria-controls="app-sidebar" aria-expanded="false"><?= icon('menu', 22) ?></button>
             <div class="mobile-brand"><?= logo() ?></div>
-            <?php if (in_array($role, ['Doctor', 'Staff'], true)): ?>
+            <?php if ($role === 'Doctor'): ?>
             <form class="top-search" method="get" action="index.php">
                 <input type="hidden" name="page" value="patients">
                 <?= search_box('Search patient by name, birthdate, phone, or MRN...') ?>

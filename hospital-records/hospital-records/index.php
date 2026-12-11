@@ -35,15 +35,15 @@ if (($_GET['action'] ?? '') === 'download_csv' && in_array(($_SESSION['role'] ??
 }
 
 if (!empty($_GET['cancel_pending_email'])) {
-    unset($_SESSION['pending_profile_email'], $_SESSION['pending_profile_email_otp'], $_SESSION['profile_had_email']);
+    unset($_SESSION['pending_profile_email'], $_SESSION['pending_profile_email_otp'], $_SESSION['profile_had_email'], $_SESSION['sim_messages']);
     redirect('index.php?page=profile');
 }
 if (!empty($_GET['cancel_pending_phone'])) {
-    unset($_SESSION['pending_profile_phone'], $_SESSION['pending_profile_phone_otp']);
+    unset($_SESSION['pending_profile_phone'], $_SESSION['pending_profile_phone_otp'], $_SESSION['sim_messages']);
     redirect('index.php?page=profile');
 }
 if (!empty($_GET['cancel_pending_link_patient'])) {
-    unset($_SESSION['pending_link_patient']);
+    unset($_SESSION['pending_link_patient'], $_SESSION['sim_messages']);
     redirect('index.php?page=profile');
 }
 
@@ -111,6 +111,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $code    = trim((string) ($_POST['code'] ?? ''));
         $purpose = trim((string) ($_POST['purpose'] ?? 'verification'));
         $res     = db_verify_phone_otp($phone, $code, $purpose);
+        if (!empty($res['ok'])) {
+            unset($_SESSION['sim_messages']);
+        }
         echo json_encode($res);
         exit;
     }
@@ -252,6 +255,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['activate_verified'] = true;
             $_SESSION['activate_step']     = 3;
             $_SESSION['act_step']          = 3;
+            unset($_SESSION['sim_messages']);
             redirect('index.php?auth=activate&step=3');
 
         case 'activate_link_existing':
@@ -1157,13 +1161,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $pdo = db();
             $pdo->prepare('UPDATE accounts SET phone = :ph, phone_verified = 1 WHERE UPPER(user_id) = :uid')->execute([':ph' => $newPhone, ':uid' => strtoupper($currentUid)]);
-            $pdo->prepare('UPDATE patients SET phone = :ph, phone_verified = 1 WHERE UPPER(patient_id) = :uid')->execute([':ph' => $newPhone, ':uid' => strtoupper($currentUid)]);
-            foreach ($st['patients'] as &$pt) {
-                if (strcasecmp((string) ($pt[8] ?? ''), $currentUid) === 0 || strcasecmp($pt[0], current_user_name($role)) === 0) {
-                    $pt[2] = $newPhone;
+            $activePtId = trim((string) ($_SESSION['active_patient_id'] ?? ''));
+            if ($role === 'Patient') {
+                if ($activePtId !== '') {
+                    $pdo->prepare('UPDATE patients SET phone = :ph, phone_verified = 1 WHERE UPPER(patient_id) = :pid OR UPPER(mrn) = :pid')->execute([':ph' => $newPhone, ':pid' => strtoupper($activePtId)]);
                 }
+                $pdo->prepare('UPDATE patients SET phone = :ph, phone_verified = 1 WHERE UPPER(patient_id) IN (SELECT UPPER(patient_id) FROM patient_account_links WHERE UPPER(account_uid) = :uid AND is_primary = 1 AND (unlinked_at IS NULL OR unlinked_at = ""))')->execute([':ph' => $newPhone, ':uid' => strtoupper($currentUid)]);
             }
-            unset($pt);
+            $st = db_load_state();
+            $_SESSION['state'] = &$st;
             unset($_SESSION['pending_profile_phone'], $_SESSION['pending_profile_phone_otp']);
             $logAudit('Verified new phone', 'accounts', '#' . $currentUid);
             flash('Mobile number verified and updated to ' . $newPhone . '!');
@@ -1218,16 +1224,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $pdo = db();
             $pdo->prepare('UPDATE accounts SET email = :em WHERE UPPER(user_id) = :uid')->execute([':em' => $newEmail, ':uid' => strtoupper($currentUid)]);
-            $pdo->prepare('UPDATE patients SET email = :em WHERE UPPER(patient_id) = :uid')->execute([':em' => $newEmail, ':uid' => strtoupper($currentUid)]);
-
-            if (isset($st['patients']) && is_array($st['patients'])) {
-                foreach ($st['patients'] as &$pt) {
-                    if (strcasecmp((string) ($pt[8] ?? ''), $currentUid) === 0 || strcasecmp($pt[0], current_user_name($role)) === 0) {
-                        $pt['email'] = $newEmail;
-                    }
+            $activePtId = trim((string) ($_SESSION['active_patient_id'] ?? ''));
+            if ($role === 'Patient') {
+                if ($activePtId !== '') {
+                    $pdo->prepare('UPDATE patients SET email = :em WHERE UPPER(patient_id) = :pid OR UPPER(mrn) = :pid')->execute([':em' => $newEmail, ':pid' => strtoupper($activePtId)]);
                 }
-                unset($pt);
+                $pdo->prepare('UPDATE patients SET email = :em WHERE UPPER(patient_id) IN (SELECT UPPER(patient_id) FROM patient_account_links WHERE UPPER(account_uid) = :uid AND is_primary = 1 AND (unlinked_at IS NULL OR unlinked_at = ""))')->execute([':em' => $newEmail, ':uid' => strtoupper($currentUid)]);
             }
+            $st = db_load_state();
+            $_SESSION['state'] = &$st;
 
             $actionWord = !empty($_SESSION['profile_had_email']) ? 'updated' : 'added';
             unset($_SESSION['pending_profile_email'], $_SESSION['pending_profile_email_otp'], $_SESSION['profile_had_email']);
@@ -1627,261 +1632,300 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
          * PROVISIONAL vs REGISTERED PATIENT FLOWS (Sections 2 & 5.2)
          * ----------------------------------------------------- */
         case 'quick_add_provisional':
-            $first    = trim((string) ($_POST['first_name'] ?? ''));
-            $middle   = trim((string) ($_POST['middle_name'] ?? ''));
-            $last     = trim((string) ($_POST['last_name'] ?? ''));
-            $bdate    = trim((string) ($_POST['birthdate'] ?? ''));
-            $sex      = trim((string) ($_POST['sex'] ?? 'Not specified'));
-            $noPhone   = !empty($_POST['no_phone']);
-            $phone     = $noPhone ? '' : trim((string) ($_POST['phone'] ?? ''));
-            $cFirst    = trim((string) ($_POST['contact_first_name'] ?? ''));
-            $cMiddle   = trim((string) ($_POST['contact_middle_name'] ?? ''));
-            $cLast     = trim((string) ($_POST['contact_last_name'] ?? ''));
-            $cRelBase  = trim((string) ($_POST['contact_relationship'] ?? ''));
-            $cRelOther = trim((string) ($_POST['contact_relationship_other'] ?? ''));
-            $cRel      = (strcasecmp($cRelBase, 'Other') === 0 && $cRelOther !== '') ? 'Other (' . $cRelOther . ')' : $cRelBase;
-            $cName     = trim($cFirst . ($cMiddle !== '' ? ' ' . $cMiddle : '') . ' ' . $cLast);
-            if ($cName === '' && !empty($_POST['contact_name'])) {
-                $cName = trim((string) $_POST['contact_name']);
-            }
-            $cPhone    = trim((string) ($_POST['contact_phone'] ?? ''));
-
-            $fullName = trim($first . ($middle !== '' ? ' ' . $middle : '') . ' ' . $last);
-            if ($fullName === '' || $bdate === '' || $sex === '' || $sex === 'Not specified') {
-                flash('Please enter the patient name, birthdate, and sex.');
-                redirect($return);
-            }
-            if ($noPhone) {
-                if ($cFirst === '' || $cLast === '' || $cRelBase === '' || (strcasecmp($cRelBase, 'Other') === 0 && $cRelOther === '') || $cPhone === '') {
-                    flash('When patient has no phone number, contact person first name, last name, relationship (with specification if Other), and contact number are required.');
-                    redirect($return);
-                }
-            } else {
-                if ($phone === '') {
-                    flash('Please enter a valid patient mobile number or check "Patient has no phone number".');
-                    redirect($return);
-                }
-            }
-            $fmtBirth = ($bdate !== '' && strtotime($bdate) !== false) ? date('M d, Y', strtotime($bdate)) : $bdate;
-            $provRef  = db_next_provisional_ref();
-
-            $row = [
-                $fullName,
-                $fmtBirth,
-                $noPhone ? '—' : $phone,
-                '—',
-                initials($fullName, 2),
-                $sex,
-                'Not specified',
-                '— (Provisional phone-in record)',
-                $provRef,
-                '', // Blank MRN for provisional!
-                'Provisional',
-                date('Y-m-d'),
-                'registration_status'        => 'Provisional',
-                'reg_status'                 => 'Provisional',
-                'mrn'                        => '',
-                'patient_id'                 => $provRef,
-                'first_name'                 => $first,
-                'middle_name'                => $middle,
-                'last_name'                  => $last,
-                'no_phone'                   => $noPhone ? 1 : 0,
-                'phone_verified'             => 0,
-                'contact_name'               => $cName,
-                'contact_relationship'       => $cRel,
-                'contact_phone'              => $cPhone,
-                'contact_first_name'         => $cFirst,
-                'contact_middle_name'        => $cMiddle,
-                'contact_last_name'          => $cLast,
-                'contact_relationship_base'  => $cRelBase,
-                'contact_relationship_other' => $cRelOther,
-            ];
-            array_unshift($st['patients'], $row);
-            db_save_state($st);
-            $logAudit('Quick add provisional', 'patients', $provRef);
-            flash('Provisional record created for ' . $fullName . ' (No MRN yet — complete registration at check-in).');
-
-            if (!empty($_POST['book_after'])) {
-                redirect(url(['page' => 'book', 'step' => 2, 'patient' => $fullName]));
-            }
-            redirect($return);
-
         case 'complete_registration':
-            $origPt   = trim((string) ($_POST['orig_patient'] ?? ''));
-            $first    = trim((string) ($_POST['first_name'] ?? ''));
-            $middle   = trim((string) ($_POST['middle_name'] ?? ''));
-            $last     = trim((string) ($_POST['last_name'] ?? ''));
-            $fullName = trim($first . ($middle !== '' ? ' ' . $middle : '') . ' ' . $last);
+        case 'register_patient':
+            $findDuplicatePatient = static function (string $first, string $middle, string $last, string $bdate, ?string $excludeOrigName = null) use (&$st): ?array {
+                $normFull = preg_replace('/\s+/', ' ', strtolower(trim($first . ($middle !== '' ? ' ' . $middle : '') . ' ' . $last)));
+                $normNoMid = preg_replace('/\s+/', ' ', strtolower(trim($first . ' ' . $last)));
+                $normFirst = preg_replace('/\s+/', ' ', strtolower(trim($first)));
+                $normMid   = preg_replace('/\s+/', ' ', strtolower(trim($middle)));
+                $normLast  = preg_replace('/\s+/', ' ', strtolower(trim($last)));
+                $normExcl  = $excludeOrigName !== null && $excludeOrigName !== ''
+                    ? preg_replace('/\s+/', ' ', strtolower(trim($excludeOrigName)))
+                    : null;
 
-            // Rule 2: Staff at the front desk cannot complete registration on records linked to their own login
-            $targetCheckName = $origPt ?: $fullName;
-            if (in_array($role, ['Admin', 'Staff', 'Doctor', 'Cashier'], true) && db_is_patient_conflict_of_interest((string) ($_SESSION['user_id'] ?? ''), $targetCheckName)) {
-                $currUid = (string) ($_SESSION['user_id'] ?? '');
-                $msg = ($role === 'Admin')
-                    ? admin_conflict_blocked_message($currUid)
-                    : 'Conflict of Interest: You cannot edit your own patient record (or records linked to your login).';
-                $logAudit('Blocked conflict-of-interest attempt: ' . $role . ' attempted to complete registration on own or dependent patient record (' . $targetCheckName . ') [FLAGGED FOR REVIEW]', 'patients', $targetCheckName);
-                flash($msg);
-                redirect($return);
-            }
+                foreach ($st['patients'] as $pt) {
+                    $ptNameRaw = trim((string) ($pt[0] ?? ''));
+                    $ptNameNorm = preg_replace('/\s+/', ' ', strtolower($ptNameRaw));
+                    if ($normExcl !== null && $ptNameNorm === $normExcl) {
+                        continue;
+                    }
+                    $ptBirth = (string) ($pt[1] ?? ($pt['birthdate'] ?? ''));
+                    if ($bdate === '' || $ptBirth === '' || !match_birthdates($bdate, $ptBirth)) {
+                        continue;
+                    }
+                    $ptFirst = preg_replace('/\s+/', ' ', strtolower(trim((string) ($pt['first_name'] ?? ''))));
+                    $ptMid   = preg_replace('/\s+/', ' ', strtolower(trim((string) ($pt['middle_name'] ?? ''))));
+                    $ptLast  = preg_replace('/\s+/', ' ', strtolower(trim((string) ($pt['last_name'] ?? ''))));
 
-            $bdate    = trim((string) ($_POST['birthdate'] ?? ''));
-            $sex      = trim((string) ($_POST['sex'] ?? 'Not specified'));
-            $blood    = trim((string) ($_POST['blood_type'] ?? 'Not specified'));
-            $noPhone   = !empty($_POST['no_phone']);
-            $phone     = $noPhone ? '' : trim((string) ($_POST['phone'] ?? ''));
-            $cFirst    = trim((string) ($_POST['contact_first_name'] ?? ''));
-            $cMiddle   = trim((string) ($_POST['contact_middle_name'] ?? ''));
-            $cLast     = trim((string) ($_POST['contact_last_name'] ?? ''));
-            $cRelBase  = trim((string) ($_POST['contact_relationship'] ?? ''));
-            $cRelOther = trim((string) ($_POST['contact_relationship_other'] ?? ''));
-            $cRel      = (strcasecmp($cRelBase, 'Other') === 0 && $cRelOther !== '') ? 'Other (' . $cRelOther . ')' : $cRelBase;
-            $cName     = trim($cFirst . ($cMiddle !== '' ? ' ' . $cMiddle : '') . ' ' . $cLast);
-            if ($cName === '' && !empty($_POST['contact_name'])) {
-                $cName = trim((string) $_POST['contact_name']);
-            }
-            $cPhone    = trim((string) ($_POST['contact_phone'] ?? ''));
-            $email     = trim((string) ($_POST['email'] ?? ''));
-            $hin       = trim((string) ($_POST['hin'] ?? '—')) ?: '—';
-            $country   = trim((string) ($_POST['country'] ?? 'Philippines')) ?: 'Philippines';
-            $province  = trim((string) ($_POST['province'] ?? 'Zamboanga del Sur'));
-            $city      = trim((string) ($_POST['city'] ?? 'Zamboanga City'));
-            $barangay  = trim((string) ($_POST['barangay'] ?? ''));
-            $street    = trim((string) ($_POST['street'] ?? 'N/A'));
-            $postal    = trim((string) ($_POST['postal_code'] ?? '7000'));
+                    $nameMatches = ($ptNameNorm === $normFull)
+                        || ($ptNameNorm === $normNoMid && ($normMid === '' || $ptMid === '' || $normMid === $ptMid))
+                        || ($ptFirst !== '' && $ptLast !== '' && $ptFirst === $normFirst && $ptLast === $normLast && ($normMid === '' || $ptMid === '' || $ptMid === $normMid));
 
-            $fullName = trim($first . ($middle !== '' ? ' ' . $middle : '') . ' ' . $last);
-            $reopenCompleteUrl = url([
-                'page'         => str_contains($return, 'appointments') ? 'appointments' : 'patients',
-                'modal'        => 'Complete registration',
-                'patient'      => $origPt ?: null,
-                'checkin_appt' => $_POST['checkin_appt'] ?? null,
-            ]);
-            if ($fullName === '' || $bdate === '') {
-                $_SESSION['old_patient_form'] = $_POST;
-                flash('Please enter the patient full name and birthdate.');
-                redirect($reopenCompleteUrl);
-            }
-            if ($noPhone) {
-                if ($cFirst === '' || $cLast === '' || $cRelBase === '' || (strcasecmp($cRelBase, 'Other') === 0 && $cRelOther === '') || $cPhone === '') {
-                    $_SESSION['old_patient_form'] = $_POST;
-                    flash('When patient has no phone number, contact person first name, last name, relationship (with specification if Other), and contact number are required.');
-                    redirect($reopenCompleteUrl);
-                }
-                $phone = '';
-            } else {
-                if ($phone === '') {
-                    $_SESSION['old_patient_form'] = $_POST;
-                    flash('Please enter a valid mobile number or check "Patient has no phone number".');
-                    redirect($reopenCompleteUrl);
-                }
-                if (empty($_POST['phone_verified'])) {
-                    $_SESSION['old_patient_form'] = $_POST;
-                    flash('Patient mobile number must be verified via OTP before completing registration.');
-                    redirect($reopenCompleteUrl);
-                }
-            }
-            unset($_SESSION['old_patient_form']);
-
-            $fmtBirth = ($bdate !== '' && strtotime($bdate) !== false) ? date('M d, Y', strtotime($bdate)) : $bdate;
-            $addrStr  = implode(', ', array_filter([$street, $barangay, $city, $province, $country, $postal]));
-            $mrn      = format_mrn(db_next_mrn());
-            $ptId     = $mrn;
-
-            foreach ($st['patients'] as $idx => $pt) {
-                if (strcasecmp($pt[0], $origPt) === 0 || strcasecmp($pt[0], $fullName) === 0) {
-                    $oldAddr = [
-                        'country'     => (string) ($pt['country'] ?? ''),
-                        'province'    => (string) ($pt['province'] ?? ''),
-                        'city'        => (string) ($pt['city'] ?? ''),
-                        'barangay'    => (string) ($pt['barangay'] ?? ''),
-                        'street'      => (string) ($pt['street'] ?? ''),
-                        'postal_code' => (string) ($pt['postal_code'] ?? ''),
-                        'address'     => (string) ($pt[7] ?? ''),
-                    ];
-                    $newAddr = [
-                        'country'     => $country,
-                        'province'    => $province,
-                        'city'        => $city,
-                        'barangay'    => $barangay,
-                        'street'      => $street,
-                        'postal_code' => $postal,
-                        'address'     => $addrStr,
-                    ];
-                    db_record_address_history('patient', $ptId, $oldAddr, $newAddr, (string) ($_SESSION['user_id'] ?? ''), $role, 'Complete registration');
-
-                    $st['patients'][$idx] = [
-                        $fullName,
-                        $fmtBirth,
-                        $noPhone ? '—' : $phone,
-                        $hin,
-                        initials($fullName, 2),
-                        $sex,
-                        $blood,
-                        $addrStr,
-                        $ptId,
-                        $mrn,
-                        'Registered',
-                        $pt[11] ?? date('Y-m-d'),
-                        'country'                    => $country,
-                        'province'                   => $province,
-                        'city'                       => $city,
-                        'barangay'                   => $barangay,
-                        'street'                     => $street,
-                        'postal_code'                => $postal,
-                        'phone_verified'             => $noPhone ? 0 : 1,
-                        'email'                      => $email,
-                        'mrn'                        => $mrn,
-                        'reg_status'                 => 'Registered',
-                        'registration_status'        => 'Registered',
-                        'first_name'                 => $first,
-                        'middle_name'                => $middle,
-                        'last_name'                  => $last,
-                        'no_phone'                   => $noPhone ? 1 : 0,
-                        'contact_name'               => $cName,
-                        'contact_relationship'       => $cRel,
-                        'contact_phone'              => $cPhone,
-                        'contact_first_name'         => $cFirst,
-                        'contact_middle_name'        => $cMiddle,
-                        'contact_last_name'          => $cLast,
-                        'contact_relationship_base'  => $cRelBase,
-                        'contact_relationship_other' => $cRelOther,
-                        'id_checked'                 => 1,
-                    ];
-                    break;
-                }
-            }
-
-            // Update any appointments referencing this patient and optionally check in
-            $checkinIdx = isset($_POST['checkin_appt']) && $_POST['checkin_appt'] !== '' ? (int) $_POST['checkin_appt'] : -1;
-            foreach ($st['appointments'] as $aIdx => &$ap) {
-                if (strcasecmp((string) $ap[1], $origPt) === 0 || strcasecmp((string) $ap[1], $fullName) === 0) {
-                    $ap[1] = $fullName;
-                    $ap[8] = $mrn;
-                    if ($aIdx === $checkinIdx) {
-                        $ap[3] = 'Checked-in';
+                    if ($nameMatches) {
+                        return $pt;
                     }
                 }
-            }
-            unset($ap);
+                return null;
+            };
 
-            db_save_state($st);
-            if (!$noPhone && $phone !== '') {
-                push_sim_message(
-                    'sms',
-                    $phone,
-                    'West Metro Medical Center — MRN Issued',
-                    'Welcome ' . $fullName . '! Your permanent Medical Record Number is ' . $mrn . '. You can now activate your online Patient Portal account.',
-                    ['MRN' => $mrn],
-                    'index.php?auth=activate&phone=' . urlencode($phone),
-                    'Activate Patient Portal Account'
-                );
-            }
-            $logAudit('Completed registration & issued MRN', 'patients', $mrn);
-            flash($fullName . ' is now fully Registered with permanent MRN ' . $mrn . ($checkinIdx >= 0 ? ' and Checked-in for their appointment!' : '!'));
-            redirect($return);
+            if ($action === 'quick_add_provisional') {
+                $first    = trim((string) ($_POST['first_name'] ?? ''));
+                $middle   = trim((string) ($_POST['middle_name'] ?? ''));
+                $last     = trim((string) ($_POST['last_name'] ?? ''));
+                $bdate    = trim((string) ($_POST['birthdate'] ?? ''));
+                $sex      = trim((string) ($_POST['sex'] ?? 'Not specified'));
+                $noPhone   = !empty($_POST['no_phone']);
+                $phone     = $noPhone ? '' : trim((string) ($_POST['phone'] ?? ''));
+                $cFirst    = trim((string) ($_POST['contact_first_name'] ?? ''));
+                $cMiddle   = trim((string) ($_POST['contact_middle_name'] ?? ''));
+                $cLast     = trim((string) ($_POST['contact_last_name'] ?? ''));
+                $cRelBase  = trim((string) ($_POST['contact_relationship'] ?? ''));
+                $cRelOther = trim((string) ($_POST['contact_relationship_other'] ?? ''));
+                $cRel      = (strcasecmp($cRelBase, 'Other') === 0 && $cRelOther !== '') ? 'Other (' . $cRelOther . ')' : $cRelBase;
+                $cName     = trim($cFirst . ($cMiddle !== '' ? ' ' . $cMiddle : '') . ' ' . $cLast);
+                if ($cName === '' && !empty($_POST['contact_name'])) {
+                    $cName = trim((string) $_POST['contact_name']);
+                }
+                $cPhone    = trim((string) ($_POST['contact_phone'] ?? ''));
 
-        case 'register_patient':
+                $fullName = trim($first . ($middle !== '' ? ' ' . $middle : '') . ' ' . $last);
+                if ($fullName === '' || $bdate === '' || $sex === '' || $sex === 'Not specified') {
+                    flash('Please enter the patient name, birthdate, and sex.');
+                    redirect($return);
+                }
+                if ($findDuplicatePatient($first, $middle, $last, $bdate, null) !== null) {
+                    flash('Patient already exists.');
+                    redirect($return);
+                }
+                if ($noPhone) {
+                    if ($cFirst === '' || $cLast === '' || $cRelBase === '' || (strcasecmp($cRelBase, 'Other') === 0 && $cRelOther === '') || $cPhone === '') {
+                        flash('When patient has no phone number, contact person first name, last name, relationship (with specification if Other), and contact number are required.');
+                        redirect($return);
+                    }
+                } else {
+                    if ($phone === '') {
+                        flash('Please enter a valid patient mobile number or check "Patient has no phone number".');
+                        redirect($return);
+                    }
+                }
+                $fmtBirth = ($bdate !== '' && strtotime($bdate) !== false) ? date('M d, Y', strtotime($bdate)) : $bdate;
+                $provRef  = db_next_provisional_ref();
+
+                $row = [
+                    $fullName,
+                    $fmtBirth,
+                    $noPhone ? '—' : $phone,
+                    '—',
+                    initials($fullName, 2),
+                    $sex,
+                    'Not specified',
+                    '— (Provisional phone-in record)',
+                    $provRef,
+                    '', // Blank MRN for provisional!
+                    'Provisional',
+                    date('Y-m-d'),
+                    'registration_status'        => 'Provisional',
+                    'reg_status'                 => 'Provisional',
+                    'mrn'                        => '',
+                    'patient_id'                 => $provRef,
+                    'first_name'                 => $first,
+                    'middle_name'                => $middle,
+                    'last_name'                  => $last,
+                    'no_phone'                   => $noPhone ? 1 : 0,
+                    'phone_verified'             => 0,
+                    'contact_name'               => $cName,
+                    'contact_relationship'       => $cRel,
+                    'contact_phone'              => $cPhone,
+                    'contact_first_name'         => $cFirst,
+                    'contact_middle_name'        => $cMiddle,
+                    'contact_last_name'          => $cLast,
+                    'contact_relationship_base'  => $cRelBase,
+                    'contact_relationship_other' => $cRelOther,
+                ];
+                $st['patients'][] = $row;
+                db_save_state($st);
+                $logAudit('Quick add provisional', 'patients', $provRef);
+                flash('Provisional record created for ' . $fullName . ' (No MRN yet — complete registration at check-in).');
+
+                if (!empty($_POST['book_after'])) {
+                    redirect(url(['page' => 'book', 'step' => 2, 'patient' => $fullName]));
+                }
+                redirect($return);
+            }
+
+            if ($action === 'complete_registration') {
+                $origPt   = trim((string) ($_POST['orig_patient'] ?? ''));
+                $first    = trim((string) ($_POST['first_name'] ?? ''));
+                $middle   = trim((string) ($_POST['middle_name'] ?? ''));
+                $last     = trim((string) ($_POST['last_name'] ?? ''));
+                $fullName = trim($first . ($middle !== '' ? ' ' . $middle : '') . ' ' . $last);
+
+                // Rule 2: Staff at the front desk cannot complete registration on records linked to their own login
+                $targetCheckName = $origPt ?: $fullName;
+                if (in_array($role, ['Admin', 'Staff', 'Doctor', 'Cashier'], true) && db_is_patient_conflict_of_interest((string) ($_SESSION['user_id'] ?? ''), $targetCheckName)) {
+                    $currUid = (string) ($_SESSION['user_id'] ?? '');
+                    $msg = ($role === 'Admin')
+                        ? admin_conflict_blocked_message($currUid)
+                        : 'Conflict of Interest: You cannot edit your own patient record (or records linked to your login).';
+                    $logAudit('Blocked conflict-of-interest attempt: ' . $role . ' attempted to complete registration on own or dependent patient record (' . $targetCheckName . ') [FLAGGED FOR REVIEW]', 'patients', $targetCheckName);
+                    flash($msg);
+                    redirect($return);
+                }
+
+                $bdate    = trim((string) ($_POST['birthdate'] ?? ''));
+                $sex      = trim((string) ($_POST['sex'] ?? 'Not specified'));
+                $blood    = trim((string) ($_POST['blood_type'] ?? 'Not specified'));
+                $noPhone   = !empty($_POST['no_phone']);
+                $phone     = $noPhone ? '' : trim((string) ($_POST['phone'] ?? ''));
+                $cFirst    = trim((string) ($_POST['contact_first_name'] ?? ''));
+                $cMiddle   = trim((string) ($_POST['contact_middle_name'] ?? ''));
+                $cLast     = trim((string) ($_POST['contact_last_name'] ?? ''));
+                $cRelBase  = trim((string) ($_POST['contact_relationship'] ?? ''));
+                $cRelOther = trim((string) ($_POST['contact_relationship_other'] ?? ''));
+                $cRel      = (strcasecmp($cRelBase, 'Other') === 0 && $cRelOther !== '') ? 'Other (' . $cRelOther . ')' : $cRelBase;
+                $cName     = trim($cFirst . ($cMiddle !== '' ? ' ' . $cMiddle : '') . ' ' . $cLast);
+                if ($cName === '' && !empty($_POST['contact_name'])) {
+                    $cName = trim((string) $_POST['contact_name']);
+                }
+                $cPhone    = trim((string) ($_POST['contact_phone'] ?? ''));
+                $email     = trim((string) ($_POST['email'] ?? ''));
+                $hin       = trim((string) ($_POST['hin'] ?? '—')) ?: '—';
+                $country   = trim((string) ($_POST['country'] ?? 'Philippines')) ?: 'Philippines';
+                $province  = trim((string) ($_POST['province'] ?? 'Zamboanga del Sur'));
+                $city      = trim((string) ($_POST['city'] ?? 'Zamboanga City'));
+                $barangay  = trim((string) ($_POST['barangay'] ?? ''));
+                $street    = trim((string) ($_POST['street'] ?? 'N/A'));
+                $postal    = trim((string) ($_POST['postal_code'] ?? '7000'));
+
+                $fullName = trim($first . ($middle !== '' ? ' ' . $middle : '') . ' ' . $last);
+                $reopenCompleteUrl = url([
+                    'page'         => str_contains($return, 'appointments') ? 'appointments' : 'patients',
+                    'modal'        => 'Complete registration',
+                    'patient'      => $origPt ?: null,
+                    'checkin_appt' => $_POST['checkin_appt'] ?? null,
+                ]);
+                if ($fullName === '' || $bdate === '') {
+                    $_SESSION['old_patient_form'] = $_POST;
+                    flash('Please enter the patient full name and birthdate.');
+                    redirect($reopenCompleteUrl);
+                }
+                if ($findDuplicatePatient($first, $middle, $last, $bdate, $origPt ?: null) !== null) {
+                    $_SESSION['old_patient_form'] = $_POST;
+                    flash('Patient already exists.');
+                    redirect($reopenCompleteUrl);
+                }
+                if ($noPhone) {
+                    if ($cFirst === '' || $cLast === '' || $cRelBase === '' || (strcasecmp($cRelBase, 'Other') === 0 && $cRelOther === '') || $cPhone === '') {
+                        $_SESSION['old_patient_form'] = $_POST;
+                        flash('When patient has no phone number, contact person first name, last name, relationship (with specification if Other), and contact number are required.');
+                        redirect($reopenCompleteUrl);
+                    }
+                    $phone = '';
+                } else {
+                    if ($phone === '') {
+                        $_SESSION['old_patient_form'] = $_POST;
+                        flash('Please enter a valid mobile number or check "Patient has no phone number".');
+                        redirect($reopenCompleteUrl);
+                    }
+                    if (empty($_POST['phone_verified'])) {
+                        $_SESSION['old_patient_form'] = $_POST;
+                        flash('Patient mobile number must be verified via OTP before completing registration.');
+                        redirect($reopenCompleteUrl);
+                    }
+                }
+                unset($_SESSION['old_patient_form']);
+
+                $fmtBirth = ($bdate !== '' && strtotime($bdate) !== false) ? date('M d, Y', strtotime($bdate)) : $bdate;
+                $addrStr  = implode(', ', array_filter([$street, $barangay, $city, $province, $country, $postal]));
+                $mrn      = format_mrn(db_next_mrn());
+                $ptId     = $mrn;
+
+                foreach ($st['patients'] as $idx => $pt) {
+                    if (strcasecmp($pt[0], $origPt) === 0 || ($origPt === '' && strcasecmp($pt[0], $fullName) === 0)) {
+                        $oldAddr = [
+                            'country'     => (string) ($pt['country'] ?? ''),
+                            'province'    => (string) ($pt['province'] ?? ''),
+                            'city'        => (string) ($pt['city'] ?? ''),
+                            'barangay'    => (string) ($pt['barangay'] ?? ''),
+                            'street'      => (string) ($pt['street'] ?? ''),
+                            'postal_code' => (string) ($pt['postal_code'] ?? ''),
+                            'address'     => (string) ($pt[7] ?? ''),
+                        ];
+                        $newAddr = [
+                            'country'     => $country,
+                            'province'    => $province,
+                            'city'        => $city,
+                            'barangay'    => $barangay,
+                            'street'      => $street,
+                            'postal_code' => $postal,
+                            'address'     => $addrStr,
+                        ];
+                        db_record_address_history('patient', $ptId, $oldAddr, $newAddr, (string) ($_SESSION['user_id'] ?? ''), $role, 'Complete registration');
+
+                        $st['patients'][$idx] = [
+                            $fullName,
+                            $fmtBirth,
+                            $noPhone ? '—' : $phone,
+                            $hin,
+                            initials($fullName, 2),
+                            $sex,
+                            $blood,
+                            $addrStr,
+                            $ptId,
+                            $mrn,
+                            'Registered',
+                            $pt[11] ?? date('Y-m-d'),
+                            'country'                    => $country,
+                            'province'                   => $province,
+                            'city'                       => $city,
+                            'barangay'                   => $barangay,
+                            'street'                     => $street,
+                            'postal_code'                => $postal,
+                            'phone_verified'             => $noPhone ? 0 : 1,
+                            'email'                      => $email,
+                            'mrn'                        => $mrn,
+                            'reg_status'                 => 'Registered',
+                            'registration_status'        => 'Registered',
+                            'first_name'                 => $first,
+                            'middle_name'                => $middle,
+                            'last_name'                  => $last,
+                            'no_phone'                   => $noPhone ? 1 : 0,
+                            'contact_name'               => $cName,
+                            'contact_relationship'       => $cRel,
+                            'contact_phone'              => $cPhone,
+                            'contact_first_name'         => $cFirst,
+                            'contact_middle_name'        => $cMiddle,
+                            'contact_last_name'          => $cLast,
+                            'contact_relationship_base'  => $cRelBase,
+                            'contact_relationship_other' => $cRelOther,
+                            'id_checked'                 => 1,
+                        ];
+                        break;
+                    }
+                }
+
+                // Update any appointments referencing this patient and optionally check in
+                $checkinIdx = isset($_POST['checkin_appt']) && $_POST['checkin_appt'] !== '' ? (int) $_POST['checkin_appt'] : -1;
+                foreach ($st['appointments'] as $aIdx => &$ap) {
+                    if (strcasecmp((string) $ap[1], $origPt) === 0 || ($origPt === '' && strcasecmp((string) $ap[1], $fullName) === 0)) {
+                        $ap[1] = $fullName;
+                        $ap[8] = $mrn;
+                        if ($aIdx === $checkinIdx) {
+                            $ap[3] = 'Checked-in';
+                        }
+                    }
+                }
+                unset($ap);
+
+                db_save_state($st);
+                unset($_SESSION['sim_messages']);
+                $logAudit('Completed registration & issued MRN', 'patients', $mrn);
+                flash($fullName . ' is now fully Registered with permanent MRN ' . $mrn . ($checkinIdx >= 0 ? ' and Checked-in for their appointment!' : '!'));
+                redirect($return);
+            }
+
+            // case 'register_patient':
             $orig     = trim((string) ($_POST['orig'] ?? ''));
             $first    = trim((string) ($_POST['first_name'] ?? ''));
             $middle   = trim((string) ($_POST['middle_name'] ?? ''));
@@ -1923,6 +1967,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash('Please enter the patient name and birthdate.');
                 redirect($reopenRegUrl);
             }
+            if ($findDuplicatePatient($first, $middle, $last, $bdate, $orig !== '' ? $orig : null) !== null) {
+                $_SESSION['old_patient_form'] = $_POST;
+                flash('Patient already exists.');
+                redirect($reopenRegUrl);
+            }
             if ($noPhone) {
                 if ($cFirst === '' || $cLast === '' || $cRelBase === '' || (strcasecmp($cRelBase, 'Other') === 0 && $cRelOther === '') || $cPhone === '') {
                     $_SESSION['old_patient_form'] = $_POST;
@@ -1947,10 +1996,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $addrStr  = implode(', ', array_filter([$street, $barangay, $city, $province, $country, $postal]));
 
             $idx = null;
-            foreach ($st['patients'] as $i => $pt) {
-                if (($orig !== '' && strcasecmp($pt[0], $orig) === 0) || strcasecmp($pt[0], $fullName) === 0) {
-                    $idx = $i;
-                    break;
+            if ($orig !== '') {
+                foreach ($st['patients'] as $i => $pt) {
+                    if (strcasecmp($pt[0], $orig) === 0) {
+                        $idx = $i;
+                        break;
+                    }
                 }
             }
 
@@ -2016,6 +2067,48 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'contact_relationship_base'  => $cRelBase, 'contact_relationship_other' => $cRelOther,
                     'id_checked'                 => 1,
                 ];
+                // Sync updated patient name and contact details across connected records and linked Patient accounts
+                if ($orig !== '' && strcasecmp($orig, $fullName) !== 0) {
+                    foreach ($st['appointments'] as &$ap) {
+                        if (strcasecmp((string) ($ap[1] ?? ''), $orig) === 0) {
+                            $ap[1] = $fullName;
+                        }
+                    }
+                    unset($ap);
+                    foreach ($st['admissions'] as &$adm) {
+                        if (strcasecmp((string) ($adm[0] ?? ''), $orig) === 0) {
+                            $adm[0] = $fullName;
+                            $adm['patient_name'] = $fullName;
+                        }
+                    }
+                    unset($adm);
+                    foreach ($st['bills'] as $bIdx => $bRow) {
+                        if (strcasecmp((string) ($bRow[0] ?? ($bRow['patient'] ?? '')), $orig) === 0) {
+                            $st['bills'][$bIdx][0] = $fullName;
+                            $st['bills'][$bIdx]['patient'] = $fullName;
+                        }
+                    }
+                    if (isset($st['records'][$orig])) {
+                        $st['records'][$fullName] = array_merge($st['records'][$fullName] ?? [], $st['records'][$orig]);
+                        unset($st['records'][$orig]);
+                    }
+                }
+                try {
+                    $rawShortMrn = preg_match('/^(?:MRN|P)-?0*(\d+)$/i', $mrn, $mm) ? ('MRN-' . str_pad($mm[1], 4, '0', STR_PAD_LEFT)) : $mrn;
+                    $pdo = db();
+                    $lnkAccs = $pdo->prepare('SELECT account_uid FROM patient_account_links WHERE (UPPER(patient_id) = :m1 OR UPPER(patient_id) = :m2) AND is_primary = 1 AND (unlinked_at IS NULL OR unlinked_at = "")');
+                    $lnkAccs->execute([':m1' => strtoupper($mrn), ':m2' => strtoupper($rawShortMrn)]);
+                    foreach ($lnkAccs->fetchAll(PDO::FETCH_COLUMN) as $lUid) {
+                        $pdo->prepare('UPDATE accounts SET phone = :ph, birthdate = :bd, sex = :sx, email = CASE WHEN :em != "" THEN :em ELSE email END WHERE UPPER(user_id) = :uid AND role = "Patient"')
+                            ->execute([
+                                ':ph'  => $noPhone ? '' : $phone,
+                                ':bd'  => $fmtBirth,
+                                ':sx'  => $sex,
+                                ':em'  => $email,
+                                ':uid' => strtoupper((string) $lUid),
+                            ]);
+                    }
+                } catch (Throwable) {}
                 $logAudit('Updated', 'patients', $mrn);
                 flash('Patient record updated for ' . $fullName . ' (' . $mrn . ').');
             } else {
@@ -2030,22 +2123,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'contact_relationship_base'  => $cRelBase, 'contact_relationship_other' => $cRelOther,
                     'id_checked'                 => 1,
                 ];
-                array_unshift($st['patients'], $row);
-                if (!$noPhone && $phone !== '') {
-                    push_sim_message(
-                        'sms',
-                        $phone,
-                        'West Metro Medical Center — Registration Confirmed',
-                        'Hello ' . $fullName . '! You are registered at West Metro Medical Center with MRN ' . $mrn . '. Use your mobile number to activate your Patient Portal account.',
-                        ['MRN' => $mrn],
-                        'index.php?auth=activate&phone=' . urlencode($phone),
-                        'Activate Patient Portal Account'
-                    );
-                }
+                $st['patients'][] = $row;
+                unset($_SESSION['sim_messages']);
                 $logAudit('Registered patient', 'patients', $mrn);
                 flash($fullName . ' registered with permanent MRN ' . $mrn . '!');
             }
             db_save_state($st);
+            $st = db_load_state();
+            $_SESSION['state'] = &$st;
             if (!empty($_POST['book_after'])) {
                 redirect(url(['page' => 'book', 'step' => 2, 'patient' => $fullName]));
             }
@@ -2210,14 +2295,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         case 'admit_patient':
             $patient = trim((string) ($_POST['patient'] ?? ''));
+            if ($patient === '') {
+                $patient = trim((string) ($_POST['patient_search'] ?? ''));
+                $patient = trim((string) preg_replace('/\s*\((?:MRN|P)-?[0-9]+\)\s*$/i', '', $patient));
+            }
             $bedId   = trim((string) ($_POST['bed_id'] ?? ''));
             $doctor  = trim((string) ($_POST['doctor'] ?? 'Dr. Lorenz'));
             $reason  = trim((string) ($_POST['reason'] ?? 'Inpatient care'));
 
             if ($patient === '' || $bedId === '') {
-                flash('Please select a Registered patient and a vacant bed.');
+                flash('Please search and select a Registered patient and a vacant bed.');
                 redirect($return);
             }
+
+            $ptRec = find_patient_record($st, $patient);
+            if (!$ptRec) {
+                flash('No Registered patient found matching "' . $patient . '". Please search by MRN or Name and select a patient.');
+                redirect($return);
+            }
+            if (is_provisional_patient($ptRec)) {
+                flash('Provisional patients cannot be admitted until Complete Registration is finished.');
+                redirect($return);
+            }
+            $patient = (string) $ptRec[0];
 
             // Conflict of Interest: Staff cannot admit self or linked dependent
             if ($role === 'Staff' && db_is_patient_conflict_of_interest((string) ($_SESSION['user_id'] ?? ''), $patient)) {
@@ -2235,12 +2335,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash('Conflict of Interest: A doctor cannot be the attending doctor on an admission for their own patient record or a linked dependent.');
                 redirect($return);
             }
-            $ptRec = find_patient_record($st, $patient);
-            if ($ptRec && is_provisional_patient($ptRec)) {
-                flash('Provisional patients cannot be admitted until Complete Registration is finished.');
-                redirect($return);
-            }
-            $mrnStr   = $ptRec ? patient_mrn_display($ptRec) : 'MRN-1001';
+            $mrnStr   = patient_mrn_display($ptRec);
 
             // Rule 4.2: Block concurrent admissions for the same patient
             foreach ($st['admissions'] as $existingAdm) {
@@ -3435,10 +3530,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect($return);
 
         case 'toggle_user':
+            $uid   = trim((string) ($_POST['user_id'] ?? ''));
             $email = strtolower(trim((string) ($_POST['email'] ?? '')));
-            $stmt  = db()->prepare('SELECT * FROM accounts WHERE LOWER(email) = LOWER(:em) LIMIT 1');
-            $stmt->execute([':em' => $email]);
-            $acc = $stmt->fetch(PDO::FETCH_ASSOC);
+            $acc   = null;
+            if ($uid !== '') {
+                $stmt = db()->prepare('SELECT * FROM accounts WHERE UPPER(user_id) = UPPER(:uid) LIMIT 1');
+                $stmt->execute([':uid' => $uid]);
+                $acc = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+            }
+            if (!$acc && $email !== '') {
+                $stmt = db()->prepare('SELECT * FROM accounts WHERE LOWER(email) = LOWER(:em) LIMIT 1');
+                $stmt->execute([':em' => $email]);
+                $acc = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+            }
 
             if ($acc) {
                 $acc['full_name'] = db_format_account_name($acc);
@@ -3449,7 +3553,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $currUid      = (string) ($_SESSION['user_id'] ?? '');
 
                 // Rule 3 & 4: Admin cannot deactivate, demote, or change roles of their own account
-                if (strcasecmp($targetUid, $currUid) === 0 || strcasecmp($email, (string) ($_SESSION['user_email'] ?? '')) === 0) {
+                if (strcasecmp($targetUid, $currUid) === 0 || ($email !== '' && strcasecmp($email, (string) ($_SESSION['user_email'] ?? '')) === 0)) {
                     $msg = admin_conflict_blocked_message($currUid);
                     $logAudit('Blocked conflict-of-interest attempt: Admin attempted to deactivate own account [FLAGGED FOR REVIEW]', 'accounts', '#' . $targetUid);
                     flash($msg);
@@ -3466,7 +3570,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
 
                 $newStatus = ($targetStatus === 'Active' || $targetStatus === 'Pending') ? 'Disabled' : 'Active';
-                db_toggle_account_by_email($email, $newStatus);
+                db()->prepare('UPDATE accounts SET status = :st WHERE id = :id')->execute([':st' => $newStatus, ':id' => $acc['id']]);
+                $st = db_load_state();
+                $_SESSION['state'] = &$st;
 
                 // If deactivating an Admin (Turnover), record snapshot and preserve records in Archive
                 if ($targetRole === 'Admin' && $newStatus === 'Disabled') {

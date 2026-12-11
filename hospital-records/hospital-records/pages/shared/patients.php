@@ -180,8 +180,8 @@ foreach ($paged['rows'] as $p):
         <td style="max-width:230px; font-size:12.5px; color:var(--gray-600);">
             <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:6px;">
                 <span><?= e($isProv ? 'Pending check-in verification' : (string) ($p[7] ?: '—')) ?></span>
-                <?php if (!$isProv && in_array($role, ['Staff', 'Admin'], true)): ?>
-                    <a href="<?= e(url(['page' => 'patients', 'modal' => ($role === 'Admin' ? 'Correct patient address' : 'Edit patient address'), 'patient' => $p[0]])) ?>" title="Edit residential address" style="color:var(--teal-700); display:inline-flex; align-items:center; flex-shrink:0; padding:2px;">
+                <?php if (!$isProv && $role === 'Staff'): ?>
+                    <a href="<?= e(url(['page' => 'patients', 'modal' => 'Edit patient address', 'patient' => $p[0]])) ?>" title="Edit residential address" style="color:var(--teal-700); display:inline-flex; align-items:center; flex-shrink:0; padding:2px;">
                         <?= icon('edit', 14) ?>
                     </a>
                 <?php endif; ?>

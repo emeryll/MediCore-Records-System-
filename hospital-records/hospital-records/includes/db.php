@@ -140,14 +140,12 @@ function db_init_schema(PDO $pdo, string $driver): void
         $pdo->exec("UPDATE accounts SET email = NULL WHERE role = 'Patient' AND (email LIKE '%@patient.westmetro.local' OR email LIKE '%@medicore.local' OR email = '')");
     } catch (Throwable) {}
 
-    $pdo->exec("CREATE TABLE IF NOT EXISTS roles (
-        id {$autoInc},
-        role_name VARCHAR(60) NOT NULL UNIQUE,
-        description VARCHAR(255) NOT NULL DEFAULT '',
-        user_count INT NOT NULL DEFAULT 0,
-        permissions_json TEXT NOT NULL,
-        icon VARCHAR(40) NOT NULL DEFAULT 'shield'
-    )");
+    // Drop legacy/unused tables
+    foreach (['medications', 'password_resets', 'roles'] as $unusedTbl) {
+        try {
+            $pdo->exec("DROP TABLE IF EXISTS {$unusedTbl}");
+        } catch (Throwable) {}
+    }
 
     $pdo->exec("CREATE TABLE IF NOT EXISTS patients (
         id {$autoInc},
@@ -512,15 +510,6 @@ function db_init_schema(PDO $pdo, string $driver): void
         store_key VARCHAR(64) PRIMARY KEY,
         store_value LONGTEXT NOT NULL,
         updated_at VARCHAR(40) NOT NULL
-    )");
-
-    $pdo->exec("CREATE TABLE IF NOT EXISTS password_resets (
-        id {$autoInc},
-        email VARCHAR(150) NOT NULL,
-        code_hash VARCHAR(255) NOT NULL,
-        expires_at INT NOT NULL,
-        used INT NOT NULL DEFAULT 0,
-        created_at INT NOT NULL
     )");
 
     $pdo->exec("CREATE TABLE IF NOT EXISTS phone_otps (
@@ -1831,50 +1820,114 @@ function db_load_state(): array
             'Patient' => 'Patient',
             default => 'Staff',
         };
+        $uEmail    = (string) ($u['email'] ?? '');
+        $uPhone    = (string) ($u['phone'] ?? '');
+        $uBirth    = (string) ($u['birthdate'] ?? '');
+        $uSex      = (string) ($u['sex'] ?? 'Not specified');
+        $uCountry  = (string) ($u['country'] ?? 'Philippines');
+        $uProvince = (string) ($u['province'] ?? '');
+        $uCity     = (string) ($u['city'] ?? '');
+        $uBarangay = (string) ($u['barangay'] ?? '');
+        $uStreet   = (string) ($u['street'] ?? '');
+        $uPostal   = (string) ($u['postal_code'] ?? '');
+        $uFirst    = (string) ($u['first_name'] ?? '');
+        $uMiddle   = (string) ($u['middle_name'] ?? '');
+        $uLast     = (string) ($u['last_name'] ?? '');
+        $uMrn      = '';
+
+        if ($roleLabel === 'Patient') {
+            $lnkStmt = $pdo->prepare('SELECT p.*
+                FROM patient_account_links l
+                INNER JOIN patients p ON (UPPER(p.patient_id) = UPPER(l.patient_id) OR UPPER(p.mrn) = UPPER(l.patient_id))
+                WHERE UPPER(l.account_uid) = UPPER(:uid)
+                  AND (l.unlinked_at IS NULL OR l.unlinked_at = "")
+                  AND (p.status IS NULL OR p.status != "Archived")
+                ORDER BY l.is_primary DESC, l.id ASC LIMIT 1');
+            $lnkStmt->execute([':uid' => (string) ($u['user_id'] ?? '')]);
+            $lp = $lnkStmt->fetch(PDO::FETCH_ASSOC);
+            if (!$lp) {
+                // Skip unlinked orphan patient accounts so they never display mismatched patient data
+                continue;
+            }
+            $uFirst    = (string) ($lp['first_name'] ?? '');
+            $uMiddle   = (string) ($lp['middle_name'] ?? '');
+            $uLast     = (string) ($lp['last_name'] ?? '');
+            $uDispName = trim($uFirst . ($uMiddle !== '' ? ' ' . $uMiddle : '') . ($uLast !== '' ? ' ' . $uLast : ''));
+            $uMrn      = function_exists('format_mrn')
+                ? format_mrn((string) ($lp['mrn'] ?: $lp['patient_id']))
+                : (string) ($lp['mrn'] ?: $lp['patient_id']);
+            if (!empty($lp['birthdate']) && $lp['birthdate'] !== '—') {
+                $uBirth = (string) $lp['birthdate'];
+            }
+            if (!empty($lp['phone']) && $lp['phone'] !== '—') {
+                $uPhone = (string) $lp['phone'];
+            }
+            if (!empty($lp['email'])) {
+                $uEmail = (string) $lp['email'];
+            } elseif ($uEmail !== '' && empty($lp['email'])) {
+                try {
+                    $pdo->prepare('UPDATE patients SET email = :em WHERE id = :id')->execute([':em' => $uEmail, ':id' => $lp['id']]);
+                } catch (Throwable) {}
+            }
+            if (!empty($lp['sex']) && $lp['sex'] !== 'Not specified') {
+                $uSex = (string) $lp['sex'];
+            }
+            $uCountry  = (string) ($lp['country'] ?? 'Philippines');
+            $uProvince = (string) ($lp['province'] ?? '');
+            $uCity     = (string) ($lp['city'] ?? '');
+            $uBarangay = (string) ($lp['barangay'] ?? '');
+            $uStreet   = (string) ($lp['street'] ?? '');
+            $uPostal   = (string) ($lp['postal_code'] ?? '');
+        } else {
+            $uDispName = db_format_account_name($u, $pdo);
+        }
+
         $uAddrParts = array_filter([
-            $u['street'] ?? '',
-            $u['barangay'] ?? '',
-            $u['city'] ?? '',
-            $u['province'] ?? '',
-            $u['country'] ?? '',
-            $u['postal_code'] ?? '',
+            $uStreet,
+            $uBarangay,
+            $uCity,
+            $uProvince,
+            $uCountry,
+            $uPostal,
         ], fn($v) => trim((string)$v) !== '' && trim((string)$v) !== '—');
         $uAddr = !empty($uAddrParts) ? implode(', ', $uAddrParts) : '—';
-        $uDispName = db_format_account_name($u, $pdo);
+
         $users[] = [
-            $uDispName,
-            $u['email'],
-            $roleLabel,
-            $u['status'],
-            $u['last_login'],
-            $u['department'],
-            $u['specialty'],
-            $u['user_id'],
-            $uAddr,
-            $u['license_number'],
-            $u['birthdate'] ?? '',
-            'first_name'             => $u['first_name'] ?? '',
-            'middle_name'            => $u['middle_name'] ?? '',
-            'last_name'              => $u['last_name'] ?? '',
-            'phone'                  => $u['phone'] ?? '',
+            0                        => $uDispName,
+            1                        => $uEmail,
+            2                        => $roleLabel,
+            3                        => $u['status'],
+            4                        => $u['last_login'],
+            5                        => $u['department'],
+            6                        => $u['specialty'],
+            7                        => $u['user_id'],
+            8                        => $uAddr,
+            9                        => $u['license_number'],
+            10                       => $uBirth,
+            11                       => $uPhone,
+            'mrn'                    => $uMrn,
+            'first_name'             => $uFirst,
+            'middle_name'            => $uMiddle,
+            'last_name'              => $uLast,
+            'phone'                  => $uPhone,
             'phone_verified'         => (int) ($u['phone_verified'] ?? 0),
             'address'                => $uAddr,
-            'country'                => $u['country'] ?? 'Philippines',
-            'province'               => $u['province'] ?? '',
-            'city'                   => $u['city'] ?? '',
-            'barangay'               => $u['barangay'] ?? '',
-            'street'                 => $u['street'] ?? '',
-            'postal_code'            => $u['postal_code'] ?? '',
-            'sex'                    => $u['sex'] ?? 'Not specified',
+            'country'                => $uCountry,
+            'province'               => $uProvince,
+            'city'                   => $uCity,
+            'barangay'               => $uBarangay,
+            'street'                 => $uStreet,
+            'postal_code'            => $uPostal,
+            'sex'                    => $uSex,
             'force_password_change'  => (int) ($u['force_password_change'] ?? 0),
             'set_password_token'     => (string) ($u['set_password_token'] ?? ''),
             'set_password_expires_at'=> (int) ($u['set_password_expires_at'] ?? 0),
         ];
     }
 
-    // 2. Patients
+    // 2. Patients (ordered sequentially by MRN / registration order)
     $patients = [];
-    $stmt     = $pdo->query('SELECT * FROM patients ORDER BY id DESC');
+    $stmt     = $pdo->query('SELECT * FROM patients ORDER BY id ASC');
     foreach ($stmt->fetchAll() as $p) {
         $pid       = (string) ($p['patient_id'] ?? '');
         $regStatus = (string) ($p['registration_status'] ?? '');
@@ -2001,60 +2054,6 @@ function db_load_state(): array
             'contact_relationship_base'  => $cRelBase,
             'contact_relationship_other' => $cRelOther,
         ];
-    }
-
-    // Sync any Patient accounts with $patients so their birthday and ID are always present across all UIs
-    foreach ($users as $u) {
-        if ($u[2] === 'Patient') {
-            $uBdate = trim((string) ($u[10] ?? ''));
-            $foundPt = false;
-            foreach ($patients as &$pt) {
-                if (strcasecmp((string) ($pt[8] ?? ''), (string) $u[7]) === 0
-                    || strcasecmp((string) ($pt['mrn'] ?? ''), (string) $u[7]) === 0
-                    || strcasecmp((string) $pt[0], (string) $u[0]) === 0) {
-                    $pt[8] = $u[7];
-                    if (empty($pt['mrn']) && ($pt['registration_status'] ?? 'Registered') === 'Registered') {
-                        $pt['mrn'] = preg_match('/^(?:MRN|P)-?0*(\d+)$/i', (string) $u[7], $m)
-                            ? 'MRN-' . str_pad($m[1], 4, '0', STR_PAD_LEFT)
-                            : (string) $u[7];
-                    }
-                    if ($uBdate !== '' && ($pt[1] === '' || $pt[1] === '—')) {
-                        $pt[1] = $uBdate;
-                    }
-                    $foundPt = true;
-                    break;
-                }
-            }
-            unset($pt);
-            if (!$foundPt) {
-                $uMrn = preg_match('/^(?:MRN|P)-?0*(\d+)$/i', (string) $u[7], $m)
-                    ? 'MRN-' . str_pad($m[1], 4, '0', STR_PAD_LEFT)
-                    : (string) $u[7];
-                array_unshift($patients, [
-                    $u[0],
-                    $uBdate !== '' ? $uBdate : '—',
-                    $u['phone'] ?: '—',
-                    '—',
-                    function_exists('initials') ? initials((string) $u[0], 2) : 'PT',
-                    $u['sex'] ?? 'Not specified',
-                    'Not specified',
-                    $u['address'] ?: '—',
-                    $u[7],
-                    9                     => $uMrn,
-                    10                    => 'Registered',
-                    11                    => date('Y-m-d'),
-                    'mrn'                 => $uMrn,
-                    'registration_status' => 'Registered',
-                    'reg_status'          => 'Registered',
-                    'patient_id'          => $u[7],
-                    'phone_verified'      => 1,
-                    'status'              => 'Active',
-                    'email'               => $u[1] ?? '',
-                    'created_by'          => 'Staff',
-                    'created_at'          => date('Y-m-d H:i:s'),
-                ]);
-            }
-        }
     }
 
     // 3. CRUD: departments, rooms, beds, price_list, doctor_schedules
@@ -2489,34 +2488,8 @@ function db_load_state(): array
     } catch (Throwable) {
     }
 
-    // 9. Roles from `roles` table (user_count computed dynamically in 3NF)
-    $roles = [];
-    $rolesStmt = $pdo->query('SELECT r.*,
-        (SELECT COUNT(*) FROM user_roles ur WHERE UPPER(ur.role) = UPPER(r.role_name)) as u_count
-        FROM roles r ORDER BY r.id ASC');
-    foreach ($rolesStmt->fetchAll() as $rl) {
-        $rName = strcasecmp((string) $rl['role_name'], 'Front desk') === 0 ? 'Staff' : (string) $rl['role_name'];
-        $roles[] = [
-            $rName,
-            $rl['description'],
-            (int) ($rl['u_count'] ?? 0),
-            json_decode((string) $rl['permissions_json'], true) ?: [],
-            $rl['icon'] ?: 'shield',
-        ];
-    }
-    if (!$roles) {
-        $roles = seed_roles();
-    }
-    $hasCashierRole = false;
-    foreach ($roles as $rlCheck) {
-        if (strcasecmp((string) $rlCheck[0], 'Cashier') === 0) {
-            $hasCashierRole = true;
-            break;
-        }
-    }
-    if (!$hasCashierRole) {
-        $roles[] = ['Cashier', 'Billing, payment collection, official receipts, and daily reports', 0, ['View patients', 'Manage billing'], 'card'];
-    }
+    // 9. Roles (computed dynamically from `user_roles` / `users`)
+    $roles = seed_roles();
     foreach ($roles as &$rr) {
         if ($rr[0] === 'Doctor') {
             $rr[2] = count(array_filter($users, static fn ($u) => $u[2] === 'Doctor'));
@@ -2638,22 +2611,10 @@ function db_save_state(array $state): void
     $pdo = db();
     $pdo->beginTransaction();
     try {
-        // Roles
-        $pdo->exec('DELETE FROM roles');
-        $insRl = $pdo->prepare('INSERT INTO roles (role_name, description, permissions_json, icon) VALUES (:rn, :ds, :pm, :ic)');
-        foreach ($state['roles'] ?? [] as $r) {
-            $insRl->execute([
-                ':rn' => $r[0] ?? 'Role',
-                ':ds' => $r[1] ?? '',
-                ':pm' => json_encode($r[3] ?? []),
-                ':ic' => $r[4] ?? 'shield',
-            ]);
-        }
-
         // Patients
         $pdo->exec('DELETE FROM patients');
         $insPt = $pdo->prepare('INSERT INTO patients (patient_id, mrn, registration_status, first_name, middle_name, last_name, birthdate, phone, email, insurance_no, avatar, sex, blood_type, country, province, city, barangay, street, postal_code, phone_verified, id_checked, consent_given, status, created_by, created_at, upgraded_by, upgraded_at, no_phone, contact_relationship, contact_phone, contact_first_name, contact_middle_name, contact_last_name, contact_relationship_other) VALUES (:pid, :mrn, :reg, :fnm, :mnm, :lnm, :bd, :ph, :em, :in, :av, :sx, :bt, :co, :pr, :ci, :bg, :st, :pc, :pv, :idc, :con, :stt, :cb, :ca, :ub, :ua, :np, :cr, :cp, :cfn, :cmn, :cln, :cro)');
-        foreach (array_reverse($state['patients'] ?? []) as $idx => $p) {
+        foreach ($state['patients'] ?? [] as $idx => $p) {
             $pid   = (string) ($p[8] ?? ($p['patient_id'] ?? ''));
             $regSt = (string) ($p['registration_status'] ?? ($p['reg_status'] ?? ($p[10] ?? 'Registered')));
             if (str_starts_with(strtoupper($pid), 'PROV-') || stripos((string) ($p[7] ?? ($p['address'] ?? '')), 'provisional') !== false || $regSt === 'Provisional') {

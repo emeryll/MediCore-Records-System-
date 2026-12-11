@@ -4,8 +4,27 @@ declare(strict_types=1);
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
+if (!empty($_GET['clear_sim'])) {
+    unset($_SESSION['sim_messages']);
+    if (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) || isset($_GET['ajax'])) {
+        http_response_code(204);
+        exit;
+    }
+}
 if (!empty($_SESSION['sim_messages']) && is_array($_SESSION['sim_messages'])) {
     $_SESSION['sim_messages'] = array_values(array_filter($_SESSION['sim_messages'], static fn ($m) => ($m['channel'] ?? '') === 'SMS'));
+
+    // Auto-clear simulated OTP banners whenever their corresponding OTP modal or verification step is not active
+    $curAuth  = (string) ($_GET['auth'] ?? '');
+    $curModal = (string) ($_GET['modal'] ?? '');
+    $curPage  = (string) ($_GET['page'] ?? '');
+    $inPatientRegModal = in_array($curModal, ['Register patient', 'Complete registration', 'Edit patient'], true);
+    $inProfileOtpFlow  = ($curPage === 'profile') && (!empty($_SESSION['pending_profile_phone']) || !empty($_SESSION['pending_link_patient']));
+    $inActivateOtpStep = ($curAuth === 'activate') && ((int) ($_GET['step'] ?? ($_SESSION['activate_step'] ?? ($_SESSION['act_step'] ?? 1))) === 2);
+
+    if (!$inPatientRegModal && !$inProfileOtpFlow && !$inActivateOtpStep && $_SERVER['REQUEST_METHOD'] === 'GET') {
+        unset($_SESSION['sim_messages']);
+    }
 }
 if (empty($_SESSION['csrf'])) {
     $_SESSION['csrf'] = bin2hex(random_bytes(16));

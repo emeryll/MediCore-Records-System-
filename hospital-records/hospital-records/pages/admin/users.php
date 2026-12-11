@@ -23,6 +23,10 @@ foreach ($allUsers as $au) {
     if (strcasecmp($normalizeUserRole((string) ($au[2] ?? '')), 'Patient') === 0) {
         $activatedKeys[strtolower(trim((string) $au[0]))] = true;
         $activatedKeys[strtolower(trim((string) ($au[7] ?? '')))] = true;
+        if (!empty($au['mrn'])) {
+            $activatedKeys[strtolower(trim((string) $au['mrn']))] = true;
+            $activatedKeys[strtolower(format_mrn((string) $au['mrn']))] = true;
+        }
     }
 }
 foreach ($state['patients'] ?? [] as $pt) {
@@ -38,12 +42,27 @@ foreach ($state['patients'] ?? [] as $pt) {
     $ptPid  = (string) ($pt[8] ?? '');
     if ($ptName === '' || isset($activatedKeys[strtolower($ptName)])
         || ($ptMrn !== '' && isset($activatedKeys[strtolower($ptMrn)]))
-        || ($ptPid !== '' && isset($activatedKeys[strtolower($ptPid)]))) {
+        || ($ptPid !== '' && isset($activatedKeys[strtolower($ptPid)])
+        || ($ptPid !== '' && isset($activatedKeys[strtolower(format_mrn($ptPid))])))) {
         continue;
     }
     $allUsers[] = [
-        $ptName, (string) ($pt['email'] ?? ''), 'Patient', 'Inactive', 'Never', '', '',
-        $ptMrn !== '' ? $ptMrn : $ptPid, '', '', (string) ($pt[1] ?? ''), (string) ($pt[2] ?? ''),
+        0               => $ptName,
+        1               => (string) ($pt['email'] ?? ''),
+        2               => 'Patient',
+        3               => 'Inactive',
+        4               => 'Never',
+        5               => '',
+        6               => '',
+        7               => $ptMrn !== '' ? $ptMrn : format_mrn($ptPid),
+        8               => (string) ($pt[7] ?? '—'),
+        9               => '',
+        10              => (string) ($pt[1] ?? ''),
+        11              => (string) ($pt[2] ?? ''),
+        'mrn'           => $ptMrn !== '' ? $ptMrn : format_mrn($ptPid),
+        'phone'         => (string) ($pt[2] ?? ''),
+        'sex'           => (string) ($pt[5] ?? 'Not specified'),
+        'address'       => (string) ($pt[7] ?? '—'),
         'not_activated' => true,
     ];
 }
@@ -52,7 +71,7 @@ $users = array_values(array_filter(
     static fn ($u) => (
         $role_ === 'All roles'
         || strcasecmp($normalizeUserRole((string) ($u[2] ?? '')), $role_) === 0
-    ) && row_matches([$u[0], $u[1], $u[7] ?? '', $u[8] ?? ''], $q)
+    ) && row_matches([$u[0], $u[1], $u[7] ?? '', $u['mrn'] ?? '', $u[11] ?? '', $u[8] ?? ''], $q)
 ));
 
 $roleFilterOpts = ['All roles', 'Admin', 'Doctor', 'Staff', 'Cashier', 'Patient'];
@@ -111,6 +130,16 @@ foreach ($users as $idx => $u) {
     if (isset($categories[$catKey])) {
         $categories[$catKey]['rows'][] = [$idx, $u];
     }
+}
+// Sort Patient rows in ascending MRN order (MRN-001001, MRN-001002, ...)
+if (!empty($categories['Patient']['rows'])) {
+    usort($categories['Patient']['rows'], static function (array $a, array $b): int {
+        $mA = (string) ($a[1]['mrn'] ?? ($a[1][7] ?? ''));
+        $mB = (string) ($b[1]['mrn'] ?? ($b[1][7] ?? ''));
+        $nA = (int) preg_replace('/[^0-9]/', '', $mA);
+        $nB = (int) preg_replace('/[^0-9]/', '', $mB);
+        return $nA <=> $nB;
+    });
 }
 
 $toolbar = toolbar_open('users')
@@ -194,28 +223,32 @@ $headerActions = button('Add account', ['icon' => 'plus', 'href' => url(['page' 
                             $uRoleLabel = $normalizeUserRole((string) ($u[2] ?? 'Staff'));
                             $prefix     = db_prefix_for_role($uRoleLabel);
                             $uId        = $u[7] ?? ($prefix . '-' . str_pad((string) (1001 + $idx), 4, '0', STR_PAD_LEFT));
+                            $uMrnLabel  = !empty($u['mrn']) ? format_mrn((string) $u['mrn']) : format_mrn((string) $uId);
                             $deptSpec   = trim(($u[5] ?? '') . (($u[5] ?? '') !== '' && ($u[6] ?? '') !== '' ? ' · ' : '') . ($u[6] ?? ''));
                             $prcLic     = (string) ($u[9] ?? '—');
-                            $uPhone     = (string) ($u[11] ?? '');
-                            $isSelfAccount = (strcasecmp((string) $uId, (string) ($_SESSION['user_id'] ?? '')) === 0) || (strcasecmp((string) ($u[1] ?? ''), (string) ($_SESSION['user_email'] ?? '')) === 0);
+                            $uPhone     = (string) ($u[11] ?? ($u['phone'] ?? ''));
+                            $isSelfAccount = (strcasecmp((string) $uId, (string) ($_SESSION['user_id'] ?? '')) === 0) || ($u[1] !== '' && strcasecmp((string) ($u[1] ?? ''), (string) ($_SESSION['user_email'] ?? '')) === 0);
                             $ptDob      = '—';
                             $ptAgeStr   = '—';
                             if ($uRoleLabel === 'Patient') {
                                 $ptRec    = find_patient_record($state, (string) $u[0]);
-                                $ptDob    = format_birthdate((string) (($u[10] ?? '') !== '' ? $u[10] : ($ptRec[1] ?? '')));
+                                if ($uPhone === '' && !empty($ptRec[2]) && $ptRec[2] !== '—') {
+                                    $uPhone = (string) $ptRec[2];
+                                }
+                                $ptDob    = format_birthdate((string) (!empty($ptRec[1]) && $ptRec[1] !== '—' ? $ptRec[1] : ($u[10] ?? '')));
                                 $ptAgeStr = patient_age_label($ptDob, true);
                             }
                         ?>
                             <tr>
                                 <?php if ($uRoleLabel === 'Patient'): ?>
-                                    <td><code><?= e($uId) ?></code></td>
+                                    <td><code><?= e($uMrnLabel) ?></code></td>
                                 <?php endif; ?>
                                 <td>
                                     <div class="person-cell">
                                         <?= mini_avatar($u[0]) ?>
                                         <div>
                                             <strong><?= e($u[0]) ?></strong>
-                                            <span><?= e($u[1]) ?><?= $uPhone !== '' ? ' · ' . e($uPhone) : '' ?></span>
+                                            <span><?= e($u[1]) ?><?= $uPhone !== '' ? ($u[1] !== '' ? ' · ' : '') . e($uPhone) : '' ?></span>
                                         </div>
                                     </div>
                                 </td>
@@ -248,12 +281,9 @@ $headerActions = button('Add account', ['icon' => 'plus', 'href' => url(['page' 
                                         <span style="font-size:12px; color:var(--gray-500);">Awaiting patient activation</span>
                                     <?php else: ?>
                                     <div class="row-actions" style="flex-wrap:wrap; gap:8px;">
-                                        <a href="<?= e(url(['page' => 'users', 'modal' => 'User details', 'user_id' => $uId, 'email' => $u[1]])) ?>" style="display:inline-flex; align-items:center; gap:4px;"><?= icon('eye', 15) ?> Details</a>
+                                        <a href="<?= e(url(['page' => 'users', 'modal' => 'User details', 'user_id' => $uId, 'email' => $u[1] ?: null])) ?>" style="display:inline-flex; align-items:center; gap:4px;"><?= icon('eye', 15) ?> Details</a>
                                         <?php if (in_array($uRoleLabel, ['Doctor', 'Staff', 'Cashier', 'Admin'], true) && !$isSelfAccount): ?>
-                                        <a href="<?= e(url(['page' => 'users', 'modal' => 'Edit user', 'user_id' => $uId, 'email' => $u[1]])) ?>"><?= icon('edit', 15) ?> Edit</a>
-                                        <?php endif; ?>
-                                        <?php if ($uRoleLabel === 'Patient'): ?>
-                                        <a href="<?= e(url(['page' => 'users', 'modal' => 'Correct patient address', 'patient' => $u[0], 'user_id' => $uId])) ?>" style="display:inline-flex; align-items:center; gap:4px;"><?= icon('edit', 15) ?> Correct Address</a>
+                                        <a href="<?= e(url(['page' => 'users', 'modal' => 'Edit user', 'user_id' => $uId, 'email' => $u[1] ?: null])) ?>"><?= icon('edit', 15) ?> Edit</a>
                                         <?php endif; ?>
                                         <?php if ($uStatus === 'Pending'): ?>
                                             <?= post_button('Resend Activation Email', 'resend_activation_email', ['user_id' => $uId, 'email' => $u[1], 'name' => $u[0], 'role' => $uRoleLabel], [
@@ -272,7 +302,7 @@ $headerActions = button('Add account', ['icon' => 'plus', 'href' => url(['page' 
                                         <?php if ($isSelfAccount && $uRoleLabel === 'Admin'): ?>
                                             <span style="font-size:11px; color:var(--gray-500); font-style:italic;" title="Under conflict-of-interest rules, an administrator cannot deactivate or change roles on their own account. Another admin must do this.">Own account (Protected)</span>
                                         <?php else: ?>
-                                            <?= post_button('', 'toggle_user', ['email' => $u[1], 'role' => $uRoleLabel], [
+                                            <?= post_button('', 'toggle_user', ['user_id' => $uId, 'email' => $u[1], 'role' => $uRoleLabel], [
                                                 'plain'       => true,
                                                 'class'       => $uStatus === 'Active' ? 'danger-link' : 'text-link',
                                                 'html'        => $uStatus === 'Active' ? ($uRoleLabel === 'Admin' ? 'Deactivate (Turnover)' : 'Deactivate') : 'Reactivate',

@@ -168,15 +168,16 @@ function render_sim_banners(): string
         return '';
     }
     $smsMsgs = $_SESSION['sim_messages'];
-    $html = '<div style="display:flex; flex-direction:column; gap:8px; margin-bottom:16px;">';
+    $clearUrl = 'index.php?' . http_build_query(array_merge($_GET, ['clear_sim' => 1]));
+    $html = '<div class="sim-banners-container" style="display:flex; flex-direction:column; gap:8px; margin-bottom:16px;">';
     foreach ($smsMsgs as $idx => $m) {
-        $html .= '<div style="background:#f0fdfa; border:1px solid #99f6e4; border-radius:10px; padding:12px 16px; display:flex; align-items:center; justify-content:space-between; gap:12px; font-size:13px; color:#0f766e;">';
+        $html .= '<div class="sim-sms-banner" style="background:#f0fdfa; border:1px solid #99f6e4; border-radius:10px; padding:12px 16px; display:flex; align-items:center; justify-content:space-between; gap:12px; font-size:13px; color:#0f766e;">';
         $html .= '<div><strong>📱 Simulated SMS to ' . e((string) ($m['recipient'] ?? '')) . ':</strong> ' . e((string) ($m['message'] ?? ''));
         if (!empty($m['link_url'])) {
             $html .= ' — <a href="' . e((string) $m['link_url']) . '" style="font-weight:700; text-decoration:underline; color:#0f766e;">' . e((string) ($m['link_label'] ?: 'Open Link')) . '</a>';
         }
         $html .= '</div>';
-        $html .= '<a href="' . e(url_with(['clear_sim' => 1])) . '" style="font-size:12px; color:#0f766e; opacity:0.75; text-decoration:none; white-space:nowrap;">Dismiss ×</a>';
+        $html .= '<a href="' . e($clearUrl) . '" onclick="var b=this.closest(\'.sim-sms-banner\'); if(b)b.remove(); fetch(\'index.php?clear_sim=1&ajax=1\'); return false;" style="font-size:12px; color:#0f766e; opacity:0.85; text-decoration:none; white-space:nowrap; cursor:pointer; font-weight:600;">Dismiss ×</a>';
         $html .= '</div>';
     }
     $html .= '</div>';
