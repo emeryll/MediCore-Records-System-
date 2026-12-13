@@ -54,7 +54,7 @@ if ($view === 'Current admissions') {
     <?php foreach ($paged['rows'] as $entry):
         $r      = $entry['row'];
         $ptRec  = find_patient_record($state, (string) ($r[0] ?? ''));
-        $mrnStr = $ptRec ? patient_mrn_display($ptRec) : (string) ($r[8] ?? '—');
+        $mrnStr = $ptRec ? patient_mrn_display($ptRec) : (format_mrn($r[8] ?? '') ?: '—');
         $aStat  = (string) ($r[6] ?? 'Admitted');
         $bClear = (string) ($r[7] ?? 'Pending');
     ?>
@@ -104,7 +104,7 @@ if ($view === 'Current admissions') {
     <?= table_open(['Patient & MRN', 'Room / Bed & Ward', 'Stay Dates & Length', 'Attending Doctor', 'Discharge Type', 'Final Diagnosis', 'Clearance / Proof'], $toolbar) ?>
     <?php foreach ($paged['rows'] as $d):
         $ptRec  = find_patient_record($state, (string) ($d[0] ?? ''));
-        $mrnStr = $ptRec ? patient_mrn_display($ptRec) : (string) ($d[6] ?? '—');
+        $mrnStr = $ptRec ? patient_mrn_display($ptRec) : (format_mrn($d[6] ?? '') ?: '—');
     ?>
         <tr>
             <td>

@@ -31,10 +31,10 @@ function nav_for(string $role): array
             ['End-of-Day Report', 'printer', 'daily-report'],
         ],
         'Patient' => [
-            ['Dashboard', 'grid', 'dashboard'],
+            ['Home', 'home', 'dashboard'],
             ['Appointments', 'calendar', 'appointments'],
-            ['Find a Doctor', 'search', 'doctors'],
-            ['Medical History', 'history', 'history'],
+            ['Find a doctor', 'search', 'doctors'],
+            ['Medical history', 'history', 'history'],
             ['Prescriptions', 'pill', 'prescriptions'],
             ['Bills', 'card', 'bills'],
         ],

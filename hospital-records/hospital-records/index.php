@@ -2800,7 +2800,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             unset($appt);
 
             // Generate itemized charges using the hospital Price List ($st['price_list'])
-            $consultFee = price_list_lookup($st, $visitType, 800.0);
+            $consultFee = price_list_lookup($st, $visitType, '', 800.0);
             $billItems  = [
                 ['Consultation Fee (' . $visitType . ')', '1', format_money($consultFee), format_money($consultFee)],
             ];
@@ -2808,14 +2808,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             foreach ($labOrders as $lo) {
                 $tName  = (string) ($lo[0] ?? 'Lab Test');
-                $tPrice = price_list_lookup($st, $tName, 450.0);
+                $tPrice = price_list_lookup($st, $tName, '', 450.0);
                 $billItems[] = [$tName . ' (Lab / Diagnostic Order)', '1', format_money($tPrice), format_money($tPrice)];
                 $totalBill  += $tPrice;
             }
 
             foreach ($prescriptions as $rx) {
                 $mName  = (string) ($rx[0] ?? 'Medication');
-                $mPrice = price_list_lookup($st, $mName, 300.0);
+                $mPrice = price_list_lookup($st, $mName, '', 300.0);
                 $billItems[] = [$mName . ' ' . ($rx[1] ?? '') . ' (Pharmacy Prescription)', '1', format_money($mPrice), format_money($mPrice)];
                 $totalBill  += $mPrice;
             }

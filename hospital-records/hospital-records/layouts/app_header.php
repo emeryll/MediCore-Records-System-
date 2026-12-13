@@ -194,7 +194,7 @@ $unread = count(array_filter($notes, static fn ($n) => is_array($n) && empty($n[
 </head>
 <body>
 <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
-<div class="app-shell">
+<div class="app-shell<?= $role === 'Patient' ? ' pt-portal' : '' ?>">
     <?php
     $isSettingsView = in_array($page, ['settings', 'profile'], true);
     $settingsFlow   = (string) ($_GET['flow'] ?? '');
@@ -251,6 +251,17 @@ $unread = count(array_filter($notes, static fn ($n) => is_array($n) && empty($n[
     <div class="main-shell">
         <header class="topbar">
             <button type="button" class="icon-btn nav-toggle" id="nav-toggle" aria-label="Open menu" aria-controls="app-sidebar" aria-expanded="false"><?= icon('menu', 22) ?></button>
+            <?php if ($role === 'Patient'):
+                $ptTopInfo  = function_exists('resolve_patient_identity') ? resolve_patient_identity($state) : ['name' => $name, 'id' => (string) ($_SESSION['user_id'] ?? '')];
+                $ptTopRec   = $ptTopInfo['record'] ?? null;
+                $ptTopMrn   = $ptTopRec ? patient_mrn_display($ptTopRec) : format_mrn($ptTopInfo['id'] ?? ($_SESSION['active_patient_mrn'] ?? ''));
+                $ptTopFirst = explode(' ', trim((string) ($ptTopInfo['name'] ?? $name)))[0] ?: 'Patient';
+            ?>
+            <div class="mobile-brand pt-mobile-brand"><span class="pt-plus-mark">+</span> <strong>West Metro</strong></div>
+            <div class="pt-topbar-ident">
+                <?= e($ptTopMrn !== '' ? $ptTopMrn : 'PATIENT') ?> · <?= e($ptTopFirst) ?>
+            </div>
+            <?php else: ?>
             <div class="mobile-brand"><?= logo() ?></div>
             <?php if ($role === 'Doctor'): ?>
             <form class="top-search" method="get" action="index.php">
@@ -262,11 +273,21 @@ $unread = count(array_filter($notes, static fn ($n) => is_array($n) && empty($n[
                 <?= e(APP_NAME) ?> · <span style="color:var(--teal-700);">Zamboanga City</span>
             </div>
             <?php endif; ?>
+            <?php endif; ?>
             <div class="top-actions">
+                <?php if ($role === 'Patient'): ?>
+                    <a class="btn btn-primary pt-top-book" href="<?= e(url(['page' => 'book', 'step' => 1])) ?>">Book visit</a>
+                <?php endif; ?>
                 <details class="notif">
+                    <?php if ($role === 'Patient'): ?>
+                    <summary class="btn btn-secondary pt-top-alerts" aria-label="Alerts">
+                        Alerts<?= $unread ? '<span class="pt-alerts-dot"></span>' : '' ?>
+                    </summary>
+                    <?php else: ?>
                     <summary class="icon-btn" aria-label="Notifications">
                         <?= icon('bell') ?><?= $unread ? '<span class="notification"></span>' : '' ?>
                     </summary>
+                    <?php endif; ?>
                     <div class="notif-panel">
                         <div class="notif-head">
                             <strong>Notifications</strong>

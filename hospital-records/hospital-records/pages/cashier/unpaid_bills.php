@@ -12,7 +12,7 @@ $allBills = [];
 foreach ($state['bills'] ?? [] as $idx => $b) {
     $norm        = normalize_bill_row($b, $idx);
     $ptRec       = find_patient_record($state, $norm['patient']);
-    $norm['mrn'] = $ptRec ? patient_mrn_display($ptRec) : ($ptRec[8] ?? '');
+    $norm['mrn'] = $ptRec ? patient_mrn_display($ptRec) : format_mrn($ptRec[8] ?? '');
     $allBills[]  = $norm;
 }
 
@@ -29,7 +29,7 @@ foreach ($allBills as $b) {
         $ptRec = find_patient_record($state, $pName);
         $patientsMap[$pName] = [
             'patient'      => $pName,
-            'mrn'          => $ptRec ? patient_mrn_display($ptRec) : ($b['mrn'] ?: '—'),
+            'mrn'          => $ptRec ? patient_mrn_display($ptRec) : (format_mrn($b['mrn'] ?? '') ?: '—'),
             'bills'        => [],
             'total_bills'  => 0,
             'total_billed' => 0.0,
@@ -60,7 +60,7 @@ $priceItems = array_values(array_filter(
     $ptData = $patientsMap[$targetPt] ?? null;
     $ptBills = $ptData ? $ptData['bills'] : array_values(array_filter($allBills, static fn ($b) => strcasecmp($b['patient'], $targetPt) === 0));
     $ptRec   = find_patient_record($state, $targetPt);
-    $ptMrn   = $ptRec ? patient_mrn_display($ptRec) : ($ptData['mrn'] ?? '—');
+    $ptMrn   = $ptRec ? patient_mrn_display($ptRec) : (format_mrn($ptData['mrn'] ?? '') ?: '—');
 
     $filteredPtBills = array_values(array_filter($ptBills, static function ($b) use ($q): bool {
         return row_matches([$b['bill_no'], $b['issued'], format_money($b['total']), $b['status']], $q);

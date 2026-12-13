@@ -41,7 +41,7 @@ $actions = '<div class="button-pair">'
     <div class="invoice-parties">
         <?php
         $billPtRec = find_patient_record($state, $ptName);
-        $billMrn   = $billPtRec ? patient_mrn_display($billPtRec) : ($billPtRec[8] ?? ($_SESSION['user_id'] ?? 'MRN-1001'));
+        $billMrn   = $billPtRec ? patient_mrn_display($billPtRec) : format_mrn($billPtRec[8] ?? ($_SESSION['user_id'] ?? 'MRN-001001'));
         $billPtDob = format_birthdate($billPtRec[1] ?? '');
         $billPtAge = patient_age_label($billPtDob, true, '—');
         $billPtHin = $billPtRec[3] ?? '—';

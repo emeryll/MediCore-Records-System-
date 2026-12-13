@@ -150,14 +150,12 @@ function db_init_schema(PDO $pdo, string $driver): void
     $pdo->exec("CREATE TABLE IF NOT EXISTS patients (
         id {$autoInc},
         patient_id VARCHAR(20) NOT NULL UNIQUE,
-        full_name VARCHAR(150) NOT NULL,
         birthdate VARCHAR(40) NOT NULL DEFAULT '—',
         phone VARCHAR(40) DEFAULT NULL,
         insurance_no VARCHAR(60) NOT NULL DEFAULT '—',
         avatar VARCHAR(10) NOT NULL DEFAULT 'PT',
         sex VARCHAR(30) NOT NULL DEFAULT 'Not specified',
         blood_type VARCHAR(30) NOT NULL DEFAULT 'Not specified',
-        address VARCHAR(255) NOT NULL DEFAULT '—',
         country VARCHAR(100) NOT NULL DEFAULT 'Philippines',
         province VARCHAR(100) NOT NULL DEFAULT '',
         city VARCHAR(100) NOT NULL DEFAULT '',
@@ -168,7 +166,6 @@ function db_init_schema(PDO $pdo, string $driver): void
         status VARCHAR(30) NOT NULL DEFAULT 'Active',
         created_at VARCHAR(40) NOT NULL,
         no_phone TINYINT(1) NOT NULL DEFAULT 0,
-        contact_name VARCHAR(150) DEFAULT NULL,
         contact_relationship VARCHAR(80) DEFAULT NULL,
         contact_phone VARCHAR(40) DEFAULT NULL
     )");
@@ -176,28 +173,28 @@ function db_init_schema(PDO $pdo, string $driver): void
     $pdo->exec("CREATE TABLE IF NOT EXISTS departments (
         id {$autoInc},
         name VARCHAR(100) NOT NULL UNIQUE,
-        head_doctor VARCHAR(150) NOT NULL DEFAULT 'Unassigned',
-        staff_count VARCHAR(20) NOT NULL DEFAULT '0',
+        head_doctor_id VARCHAR(30) DEFAULT NULL,
         location VARCHAR(100) NOT NULL DEFAULT 'Main Wing'
     )");
+    try {
+        $pdo->exec("ALTER TABLE departments ADD COLUMN head_doctor_id VARCHAR(30) DEFAULT NULL");
+    } catch (Throwable) {}
 
     $pdo->exec("CREATE TABLE IF NOT EXISTS rooms (
         id {$autoInc},
         room_number VARCHAR(40) NOT NULL UNIQUE,
         ward VARCHAR(100) NOT NULL DEFAULT 'General Ward',
-        status VARCHAR(30) NOT NULL DEFAULT 'Available',
-        patient_name VARCHAR(150) NOT NULL DEFAULT '—'
+        status VARCHAR(30) NOT NULL DEFAULT 'Available'
     )");
 
     $pdo->exec("CREATE TABLE IF NOT EXISTS appointments (
         id {$autoInc},
         patient_id VARCHAR(20) NOT NULL DEFAULT '',
         slot_time VARCHAR(20) NOT NULL,
-        patient_name VARCHAR(150) NOT NULL,
         visit_type VARCHAR(80) NOT NULL DEFAULT 'Consultation',
         status VARCHAR(30) NOT NULL DEFAULT 'Confirmed',
         complaint TEXT NOT NULL,
-        doctor_name VARCHAR(150) NOT NULL,
+        doctor_id VARCHAR(30) DEFAULT NULL,
         department VARCHAR(100) NOT NULL,
         appt_date VARCHAR(40) NOT NULL
     )");
@@ -208,28 +205,25 @@ function db_init_schema(PDO $pdo, string $driver): void
 
     $pdo->exec("CREATE TABLE IF NOT EXISTS admissions (
         id {$autoInc},
-        patient_name VARCHAR(150) NOT NULL,
         room_number VARCHAR(40) NOT NULL,
-        ward VARCHAR(100) NOT NULL,
         admitted_date VARCHAR(40) NOT NULL,
-        doctor_name VARCHAR(150) NOT NULL,
+        doctor_id VARCHAR(30) DEFAULT NULL,
         reason TEXT NOT NULL
     )");
 
     $pdo->exec("CREATE TABLE IF NOT EXISTS discharges (
         id {$autoInc},
-        patient_name VARCHAR(150) NOT NULL,
         room_number VARCHAR(40) NOT NULL,
-        ward VARCHAR(100) NOT NULL,
         discharged_date VARCHAR(40) NOT NULL,
         proof_path VARCHAR(255) DEFAULT NULL,
-        discharged_ts BIGINT NOT NULL DEFAULT 0
+        discharged_ts BIGINT NOT NULL DEFAULT 0,
+        doctor_id VARCHAR(30) DEFAULT NULL
     )");
 
     $pdo->exec("CREATE TABLE IF NOT EXISTS bills (
         id {$autoInc},
         bill_no VARCHAR(40) NOT NULL DEFAULT '',
-        patient_name VARCHAR(150) NOT NULL,
+        patient_id VARCHAR(30) DEFAULT NULL,
         amount VARCHAR(40) NOT NULL,
         paid_amount VARCHAR(40) NOT NULL DEFAULT '0',
         status VARCHAR(30) NOT NULL DEFAULT 'Unpaid',
@@ -263,6 +257,13 @@ function db_init_schema(PDO $pdo, string $driver): void
     )");
 
     foreach ([
+        "ALTER TABLE appointments ADD COLUMN doctor_id VARCHAR(30) DEFAULT NULL",
+        "ALTER TABLE admissions ADD COLUMN doctor_id VARCHAR(30) DEFAULT NULL",
+        "ALTER TABLE bills ADD COLUMN patient_id VARCHAR(30) DEFAULT NULL",
+        "ALTER TABLE discharges ADD COLUMN doctor_id VARCHAR(30) DEFAULT NULL",
+        "ALTER TABLE lab_results ADD COLUMN doctor_id VARCHAR(30) DEFAULT NULL",
+        "ALTER TABLE payments ADD COLUMN cashier_id VARCHAR(30) DEFAULT NULL",
+        "ALTER TABLE prescriptions ADD COLUMN doctor_id VARCHAR(30) DEFAULT NULL",
         "ALTER TABLE bills ADD COLUMN patient_address VARCHAR(255) DEFAULT NULL",
         "ALTER TABLE bills ADD COLUMN bill_no VARCHAR(40) NOT NULL DEFAULT ''",
         "ALTER TABLE bills ADD COLUMN paid_amount VARCHAR(40) NOT NULL DEFAULT '0'",
@@ -405,25 +406,24 @@ function db_init_schema(PDO $pdo, string $driver): void
         id {$autoInc},
         receipt_no VARCHAR(40) NOT NULL,
         bill_no VARCHAR(40) NOT NULL,
-        patient_name VARCHAR(150) NOT NULL,
         amount_paid VARCHAR(40) NOT NULL DEFAULT '0.00',
         amount_received VARCHAR(40) NOT NULL DEFAULT '0.00',
-        change_due VARCHAR(40) NOT NULL DEFAULT '0.00',
         payment_method VARCHAR(40) NOT NULL DEFAULT 'Cash',
         reference_no VARCHAR(80) NOT NULL DEFAULT '',
-        cashier_name VARCHAR(150) NOT NULL DEFAULT 'Hospital Cashier',
+        cashier_id VARCHAR(30) DEFAULT NULL,
         paid_date VARCHAR(20) NOT NULL,
         paid_at VARCHAR(60) NOT NULL,
         items_json LONGTEXT DEFAULT NULL
     )");
+    try {
+        $pdo->exec("ALTER TABLE payments ADD COLUMN cashier_id VARCHAR(30) DEFAULT NULL");
+    } catch (Throwable) {}
 
     $pdo->exec("CREATE TABLE IF NOT EXISTS medical_records (
         id {$autoInc},
         record_code VARCHAR(30) NOT NULL,
         patient_id VARCHAR(20) NOT NULL DEFAULT '',
-        patient_name VARCHAR(150) NOT NULL,
         doctor_id VARCHAR(20) NOT NULL DEFAULT '',
-        doctor_name VARCHAR(150) NOT NULL,
         visit_date VARCHAR(40) NOT NULL,
         visit_type VARCHAR(80) NOT NULL,
         complaint TEXT NOT NULL,
@@ -448,8 +448,7 @@ function db_init_schema(PDO $pdo, string $driver): void
         rx_code VARCHAR(30) NOT NULL,
         record_code VARCHAR(30) NOT NULL DEFAULT '',
         patient_id VARCHAR(20) NOT NULL DEFAULT '',
-        patient_name VARCHAR(150) NOT NULL,
-        doctor_name VARCHAR(150) NOT NULL DEFAULT '',
+        doctor_id VARCHAR(30) DEFAULT NULL,
         medication VARCHAR(150) NOT NULL,
         dosage VARCHAR(100) NOT NULL DEFAULT '',
         frequency VARCHAR(100) NOT NULL DEFAULT '',
@@ -457,13 +456,16 @@ function db_init_schema(PDO $pdo, string $driver): void
         prescribed_date VARCHAR(40) NOT NULL,
         status VARCHAR(30) NOT NULL DEFAULT 'Active'
     )");
+    try {
+        $pdo->exec("ALTER TABLE prescriptions ADD COLUMN doctor_id VARCHAR(30) DEFAULT NULL");
+    } catch (Throwable) {}
 
     $pdo->exec("CREATE TABLE IF NOT EXISTS lab_results (
         id {$autoInc},
         test_code VARCHAR(30) NOT NULL,
         record_code VARCHAR(30) NOT NULL DEFAULT '',
         patient_id VARCHAR(20) NOT NULL DEFAULT '',
-        patient_name VARCHAR(150) NOT NULL,
+        doctor_id VARCHAR(30) DEFAULT NULL,
         doctor_name VARCHAR(150) NOT NULL DEFAULT '',
         test_name VARCHAR(120) NOT NULL,
         priority VARCHAR(30) NOT NULL DEFAULT 'Routine',
@@ -475,6 +477,7 @@ function db_init_schema(PDO $pdo, string $driver): void
     foreach ([
         "ALTER TABLE lab_results ADD COLUMN record_code VARCHAR(30) NOT NULL DEFAULT ''",
         "ALTER TABLE lab_results ADD COLUMN patient_id VARCHAR(20) NOT NULL DEFAULT ''",
+        "ALTER TABLE lab_results ADD COLUMN doctor_id VARCHAR(30) DEFAULT NULL",
         "ALTER TABLE lab_results ADD COLUMN doctor_name VARCHAR(150) NOT NULL DEFAULT ''",
         "ALTER TABLE lab_results ADD COLUMN priority VARCHAR(30) NOT NULL DEFAULT 'Routine'",
         "ALTER TABLE lab_results ADD COLUMN clinical_notes TEXT DEFAULT NULL",
@@ -583,6 +586,43 @@ function db_init_schema(PDO $pdo, string $driver): void
         } else {
             $pdo->exec("INSERT OR IGNORE INTO user_roles (user_id, role, created_at)
                 SELECT user_id, role, COALESCE(created_at, datetime('now')) FROM accounts WHERE role IS NOT NULL AND TRIM(role) != ''");
+        }
+    } catch (Throwable) {}
+
+    // Ensure all clinical tables use MRN-XXXX instead of legacy P-XXXX patient IDs
+    foreach ([
+        ['appointments', 'patient_id'],
+        ['bills', 'patient_id'],
+        ['admissions', 'mrn'],
+        ['discharges', 'mrn'],
+        ['medical_records', 'patient_id'],
+        ['lab_results', 'patient_id'],
+        ['prescriptions', 'patient_id'],
+        ['phone_otps', 'patient_id'],
+    ] as [$tbl, $col]) {
+        try {
+            $pRows = $pdo->query("SELECT id, {$col} FROM {$tbl} WHERE {$col} LIKE 'P-%'")->fetchAll(PDO::FETCH_ASSOC);
+            if ($pRows) {
+                $upd = $pdo->prepare("UPDATE {$tbl} SET {$col} = :val WHERE id = :id");
+                foreach ($pRows as $r) {
+                    $raw = trim((string) ($r[$col] ?? ''));
+                    if (preg_match('/^P-0*(\d+)$/i', $raw, $m)) {
+                        $upd->execute([':val' => 'MRN-' . str_pad($m[1], 4, '0', STR_PAD_LEFT), ':id' => $r['id']]);
+                    }
+                }
+            }
+        } catch (Throwable) {}
+    }
+    try {
+        $alRows = $pdo->query("SELECT id, record_id FROM audit_logs WHERE record_id LIKE '#P-%' OR record_id LIKE 'P-%'")->fetchAll(PDO::FETCH_ASSOC);
+        if ($alRows) {
+            $updAl = $pdo->prepare("UPDATE audit_logs SET record_id = :val WHERE id = :id");
+            foreach ($alRows as $r) {
+                $raw = trim((string) ($r['record_id'] ?? ''));
+                if (preg_match('/^(#?)P-0*(\d+)$/i', $raw, $m)) {
+                    $updAl->execute([':val' => $m[1] . 'MRN-' . str_pad($m[2], 6, '0', STR_PAD_LEFT), ':id' => $r['id']]);
+                }
+            }
         }
     } catch (Throwable) {}
 }
@@ -994,7 +1034,13 @@ function db_format_account_name(array $acc, ?PDO $pdo = null): string
     $mn = trim((string) ($acc['middle_name'] ?? ''));
     $ln = trim((string) ($acc['last_name'] ?? ''));
     $fallback = trim($fn . ($mn !== '' ? ' ' . $mn : '') . ($ln !== '' ? ' ' . $ln : ''));
-    return $fallback !== '' ? $fallback : ($uid !== '' ? $uid : 'User');
+    if ($fallback !== '') {
+        return $fallback;
+    }
+    if ($uid !== '') {
+        return ($role === 'Patient' && function_exists('format_mrn')) ? format_mrn($uid) : $uid;
+    }
+    return 'User';
 }
 
 /**
@@ -1936,7 +1982,7 @@ function db_load_state(): array
         $lName     = (string) ($p['last_name'] ?? '');
         $fullName  = trim($fName . ($mName !== '' ? ' ' . $mName : '') . ($lName !== '' ? ' ' . $lName : ''));
         if ($fullName === '') {
-            $fullName = 'Patient ' . $pid;
+            $fullName = function_exists('format_mrn') ? format_mrn($pid) : $pid;
         }
 
         $ptAddrParts = array_filter([
@@ -2056,6 +2102,38 @@ function db_load_state(): array
         ];
     }
 
+    // Fast lookup map so 4-digit (MRN-1002) and 6-digit (MRN-001002) IDs both resolve to the patient's real full name
+    $ptNameByNormId = [];
+    foreach ($patients as $ptItem) {
+        $nm = trim((string) ($ptItem[0] ?? ''));
+        if ($nm === '') {
+            continue;
+        }
+        foreach ([(string) ($ptItem[8] ?? ''), (string) ($ptItem[9] ?? '')] as $rawKey) {
+            $rawKey = strtoupper(trim($rawKey));
+            if ($rawKey !== '' && $rawKey !== '—') {
+                $ptNameByNormId[$rawKey] = $nm;
+                if (function_exists('format_mrn')) {
+                    $ptNameByNormId[strtoupper(format_mrn($rawKey))] = $nm;
+                }
+            }
+        }
+    }
+    $resolvePtName = static function (string $joinedName, string $rawId) use ($ptNameByNormId): string {
+        if ($joinedName !== '') {
+            return $joinedName;
+        }
+        $k = strtoupper(trim($rawId));
+        if ($k !== '' && isset($ptNameByNormId[$k])) {
+            return $ptNameByNormId[$k];
+        }
+        $norm = function_exists('format_mrn') ? strtoupper(format_mrn($rawId)) : $k;
+        if ($norm !== '' && isset($ptNameByNormId[$norm])) {
+            return $ptNameByNormId[$norm];
+        }
+        return function_exists('format_mrn') ? format_mrn($rawId) : trim($rawId);
+    };
+
     // 3. CRUD: departments, rooms, beds, price_list, doctor_schedules
     $departments = [];
     $deptStmt = $pdo->query('SELECT d.*,
@@ -2155,10 +2233,10 @@ function db_load_state(): array
         LEFT JOIN accounts u ON UPPER(u.user_id) = UPPER(a.doctor_id)
         ORDER BY a.id ASC');
     foreach ($apptStmt->fetchAll() as $a) {
-        $ptName = trim(($a['p_fn'] ?? '') . ' ' . (!empty($a['p_mn']) ? $a['p_mn'] . ' ' : '') . ($a['p_ln'] ?? ''));
-        if ($ptName === '') {
-            $ptName = 'Patient ' . ($a['patient_id'] ?? '');
-        }
+        $ptName = $resolvePtName(
+            trim(($a['p_fn'] ?? '') . ' ' . (!empty($a['p_mn']) ? $a['p_mn'] . ' ' : '') . ($a['p_ln'] ?? '')),
+            (string) ($a['patient_id'] ?? '')
+        );
         $docName = (string)($a['d_fn'] ?? '');
         if ($docName !== '' && !str_starts_with($docName, 'Dr.')) {
             $docName = 'Dr. ' . $docName;
@@ -2191,10 +2269,10 @@ function db_load_state(): array
     foreach ($admStmt->fetchAll() as $adIdx => $ad) {
         $admId = !empty($ad['admission_id']) ? (string) $ad['admission_id'] : ('ADM-' . str_pad((string) (1001 + (int) ($ad['id'] ?? $adIdx)), 4, '0', STR_PAD_LEFT));
         $cNotes = !empty($ad['clinical_notes_json']) ? (json_decode((string) $ad['clinical_notes_json'], true) ?: []) : [];
-        $ptName = trim(($ad['p_fn'] ?? '') . ' ' . (!empty($ad['p_mn']) ? $ad['p_mn'] . ' ' : '') . ($ad['p_ln'] ?? ''));
-        if ($ptName === '') {
-            $ptName = 'Patient ' . ($ad['mrn'] ?? '');
-        }
+        $ptName = $resolvePtName(
+            trim(($ad['p_fn'] ?? '') . ' ' . (!empty($ad['p_mn']) ? $ad['p_mn'] . ' ' : '') . ($ad['p_ln'] ?? '')),
+            (string) ($ad['mrn'] ?? '')
+        );
         $docName = (string)($ad['d_fn'] ?? '');
         if ($docName !== '' && !str_starts_with($docName, 'Dr.')) {
             $docName = 'Dr. ' . $docName;
@@ -2259,10 +2337,10 @@ function db_load_state(): array
         LEFT JOIN accounts u ON UPPER(u.user_id) = UPPER(dc.doctor_id)
         ORDER BY dc.id DESC');
     foreach ($dcStmt->fetchAll() as $dc) {
-        $ptName = trim(($dc['p_fn'] ?? '') . ' ' . (!empty($dc['p_mn']) ? $dc['p_mn'] . ' ' : '') . ($dc['p_ln'] ?? ''));
-        if ($ptName === '') {
-            $ptName = 'Patient ' . ($dc['mrn'] ?? '');
-        }
+        $ptName = $resolvePtName(
+            trim(($dc['p_fn'] ?? '') . ' ' . (!empty($dc['p_mn']) ? $dc['p_mn'] . ' ' : '') . ($dc['p_ln'] ?? '')),
+            (string) ($dc['mrn'] ?? '')
+        );
         $docName = (string)($dc['d_fn'] ?? '');
         if ($docName !== '' && !str_starts_with($docName, 'Dr.')) {
             $docName = 'Dr. ' . $docName;
@@ -2308,10 +2386,10 @@ function db_load_state(): array
         LEFT JOIN patients p ON (UPPER(p.patient_id) = UPPER(b.patient_id) OR UPPER(p.mrn) = UPPER(b.patient_id))
         ORDER BY b.id DESC');
     foreach ($bStmt->fetchAll() as $idx => $b) {
-        $ptName = trim(($b['p_fn'] ?? '') . ' ' . (!empty($b['p_mn']) ? $b['p_mn'] . ' ' : '') . ($b['p_ln'] ?? ''));
-        if ($ptName === '') {
-            $ptName = 'Patient ' . ($b['patient_id'] ?? '');
-        }
+        $ptName = $resolvePtName(
+            trim(($b['p_fn'] ?? '') . ' ' . (!empty($b['p_mn']) ? $b['p_mn'] . ' ' : '') . ($b['p_ln'] ?? '')),
+            (string) ($b['patient_id'] ?? '')
+        );
         $bNo    = !empty($b['bill_no']) ? (string) $b['bill_no'] : ('BILL-' . str_pad((string) (1000 + (int) ($b['id'] ?? ($idx + 1))), 4, '0', STR_PAD_LEFT));
         $bItems = !empty($b['items_json']) ? json_decode((string) $b['items_json'], true) : null;
         $bPaid  = isset($b['paid_amount']) && $b['paid_amount'] !== ''
@@ -2344,10 +2422,10 @@ function db_load_state(): array
         LEFT JOIN accounts u ON UPPER(u.user_id) = UPPER(py.cashier_id)
         ORDER BY py.id DESC');
     foreach ($pyStmt->fetchAll() as $py) {
-        $ptName = trim(($py['p_fn'] ?? '') . ' ' . (!empty($py['p_mn']) ? $py['p_mn'] . ' ' : '') . ($py['p_ln'] ?? ''));
-        if ($ptName === '') {
-            $ptName = 'Patient ' . ($py['patient_id'] ?? '');
-        }
+        $ptName = $resolvePtName(
+            trim(($py['p_fn'] ?? '') . ' ' . (!empty($py['p_mn']) ? $py['p_mn'] . ' ' : '') . ($py['p_ln'] ?? '')),
+            (string) ($py['patient_id'] ?? '')
+        );
         $cashierName = (string)($py['c_fn'] ?: 'Hospital Cashier');
         $amtPaid = parse_money($py['amount_paid'] ?? 0);
         $amtRec  = parse_money($py['amount_received'] ?? 0);
@@ -2394,10 +2472,10 @@ function db_load_state(): array
         LEFT JOIN accounts u ON UPPER(u.user_id) = UPPER(mr.doctor_id)
         ORDER BY mr.id DESC');
     foreach ($mrStmt->fetchAll() as $mr) {
-        $pt = trim(($mr['p_fn'] ?? '') . ' ' . (!empty($mr['p_mn']) ? $mr['p_mn'] . ' ' : '') . ($mr['p_ln'] ?? ''));
-        if ($pt === '') {
-            $pt = 'Patient ' . ($mr['patient_id'] ?? '');
-        }
+        $pt = $resolvePtName(
+            trim(($mr['p_fn'] ?? '') . ' ' . (!empty($mr['p_mn']) ? $mr['p_mn'] . ' ' : '') . ($mr['p_ln'] ?? '')),
+            (string) ($mr['patient_id'] ?? '')
+        );
         $docName = (string)($mr['d_fn'] ?? '');
         if ($docName !== '' && !str_starts_with($docName, 'Dr.')) {
             $docName = 'Dr. ' . $docName;
@@ -2429,10 +2507,10 @@ function db_load_state(): array
         LEFT JOIN accounts u ON UPPER(u.user_id) = UPPER(lr.doctor_id)
         ORDER BY lr.id DESC');
     foreach ($lrStmt->fetchAll() as $lr) {
-        $lrPtName = trim(($lr['p_fn'] ?? '') . ' ' . (!empty($lr['p_mn']) ? $lr['p_mn'] . ' ' : '') . ($lr['p_ln'] ?? ''));
-        if ($lrPtName === '') {
-            $lrPtName = 'Patient ' . ($lr['patient_id'] ?? '');
-        }
+        $lrPtName = $resolvePtName(
+            trim(($lr['p_fn'] ?? '') . ' ' . (!empty($lr['p_mn']) ? $lr['p_mn'] . ' ' : '') . ($lr['p_ln'] ?? '')),
+            (string) ($lr['patient_id'] ?? '')
+        );
         $docName = (string)($lr['d_fn'] ?? '');
         if ($docName !== '' && !str_starts_with($docName, 'Dr.')) {
             $docName = 'Dr. ' . $docName;
@@ -2463,10 +2541,10 @@ function db_load_state(): array
             LEFT JOIN accounts u ON UPPER(u.user_id) = UPPER(rx.doctor_id)
             ORDER BY rx.id DESC');
         foreach ($rxStmt->fetchAll() as $rx) {
-            $rxPtName = trim(($rx['p_fn'] ?? '') . ' ' . (!empty($rx['p_mn']) ? $rx['p_mn'] . ' ' : '') . ($rx['p_ln'] ?? ''));
-            if ($rxPtName === '') {
-                $rxPtName = 'Patient ' . ($rx['patient_id'] ?? '');
-            }
+            $rxPtName = $resolvePtName(
+                trim(($rx['p_fn'] ?? '') . ' ' . (!empty($rx['p_mn']) ? $rx['p_mn'] . ' ' : '') . ($rx['p_ln'] ?? '')),
+                (string) ($rx['patient_id'] ?? '')
+            );
             $docName = (string)($rx['d_fn'] ?? '');
             if ($docName !== '' && !str_starts_with($docName, 'Dr.')) {
                 $docName = 'Dr. ' . $docName;

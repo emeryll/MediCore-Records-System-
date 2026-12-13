@@ -160,17 +160,18 @@ $toolbar = toolbar_open('appointments', ['view' => 'List', 'cat' => $cat])
     . toolbar_close();
 ?>
 
-<?= table_open(['Date & Time', 'Patient & Status', 'MRN', 'Doctor & Dept', 'Type & Reason', 'Appt Status', 'Check-in & Actions'], $toolbar) ?>
+<?= table_open(['Patient', 'Appt Status', 'Check-in & Actions'], $toolbar) ?>
 <?php $lastDept = null; foreach ($paged['rows'] as $entry):
     $idx    = $entry['idx'];
     $r      = $entry['row'];
-    $ptRec  = find_patient_record($state, (string) ($r[1] ?? ''));
+    $ptRec  = find_patient_record($state, (string) ($r[1] ?? '')) ?: find_patient_record($state, (string) ($r[8] ?? ''));
     $isProv = $ptRec ? is_provisional_patient($ptRec) : str_starts_with((string) ($r[8] ?? ''), 'PROV-');
-    $mrnStr = $ptRec ? patient_mrn_display($ptRec) : (str_starts_with((string) ($r[8] ?? ''), 'MRN-') ? $r[8] : '');
+    $ptDisplayName = $ptRec && !empty($ptRec[0]) ? (string) $ptRec[0] : (string) ($r[1] ?? '—');
+    $mrnStr = $ptRec ? patient_mrn_display($ptRec) : format_mrn($r[8] ?? '');
 ?>
     <?php if ($entry['dept'] !== $lastDept): $lastDept = $entry['dept']; ?>
     <tr class="dept-group-row">
-        <td colspan="7" style="background:var(--teal-50); border-top:2px solid var(--teal-200); padding:10px 18px;">
+        <td colspan="3" style="background:var(--teal-50); border-top:2px solid var(--teal-200); padding:10px 18px;">
             <strong style="color:var(--teal-800); font-size:13px;"><?= e($entry['dept']) ?></strong>
             <span class="muted" style="font-size:11.5px; margin-left:8px;"><?= (int) $deptCounts[$entry['dept']] ?> appointment(s)</span>
         </td>
@@ -178,38 +179,15 @@ $toolbar = toolbar_open('appointments', ['view' => 'List', 'cat' => $cat])
     <?php endif; ?>
     <tr>
         <td>
-            <strong><?= e($r[0]) ?></strong>
-            <div class="muted" style="font-size:11px;"><?= e($r[7] ?? 'Today') ?></div>
-        </td>
-        <td>
             <div class="person-cell">
-                <?= mini_avatar($r[1]) ?>
+                <?= mini_avatar($ptDisplayName) ?>
                 <div>
-                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                        <strong><?= e($r[1]) ?></strong>
-                        <?php if ($isProv): ?>
-                            <?= badge('Provisional', 'warning') ?>
-                        <?php else: ?>
-                            <?= badge('Registered', 'success') ?>
-                        <?php endif; ?>
-                    </div>
+                    <strong><?= e($ptDisplayName) ?></strong>
+                    <?php if ($mrnStr !== ''): ?>
+                        <div><code style="font-weight:700; color:var(--teal-700); background:var(--teal-50); padding:2px 6px; border-radius:5px; font-size:11px;"><?= e($mrnStr) ?></code></div>
+                    <?php endif; ?>
                 </div>
             </div>
-        </td>
-        <td>
-            <?php if ($mrnStr !== ''): ?>
-                <code style="font-weight:700; color:var(--teal-700);"><?= e($mrnStr) ?></code>
-            <?php else: ?>
-                <span class="muted" style="font-size:11.5px;">—</span>
-            <?php endif; ?>
-        </td>
-        <td>
-            <strong><?= e($r[5] ?? '—') ?></strong>
-            <div class="muted" style="font-size:11px;"><?= e($entry['dept']) ?></div>
-        </td>
-        <td>
-            <strong><?= e($r[2]) ?></strong>
-            <div class="complaint-text"><?= e($r[4] ?? '—') ?></div>
         </td>
         <td><?= badge($r[3], status_tone($r[3])) ?></td>
         <td style="white-space:normal; min-width:200px;">

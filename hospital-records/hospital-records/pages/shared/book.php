@@ -355,7 +355,7 @@ $doneUpTo   = $step === 4 ? 3 : ($resMode && $step === 2 ? 1 : $step - 1);
                 <?= badge('Provisional Patient', 'warning') ?>
             <?php endif; ?>
         </div>
-        <form method="post" action="index.php" class="bk-confirm-body" onsubmit="return confirm('Confirm this appointment booking?');">
+        <form method="post" action="index.php" class="bk-confirm-body" data-confirm="Confirm this appointment booking?" data-confirm-title="Confirm Appointment" data-confirm-btn="Confirm Booking">
             <?= csrf_field() ?>
             <input type="hidden" name="action" value="book_appointment">
             <input type="hidden" name="return" value="<?= e(url(['page' => 'book'])) ?>">

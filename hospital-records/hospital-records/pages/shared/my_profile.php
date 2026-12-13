@@ -44,7 +44,7 @@ if ($role === 'Patient') {
 }
 
 $fullName  = (string) ($role === 'Patient' ? ($ptRec['full_name'] ?? $ptRec[0] ?? $acc['full_name'] ?? current_user_name($role)) : ($acc['full_name'] ?? current_user_name($role)));
-$displayId = $role === 'Patient' ? (patient_mrn_display($ptRec, $currentUid) ?: $currentUid) : $currentUid;
+$displayId = $role === 'Patient' ? (patient_mrn_display($ptRec, format_mrn($currentUid)) ?: format_mrn($currentUid)) : $currentUid;
 $email     = trim((string) ($role === 'Patient' ? ($ptRec['email'] ?? $acc['email'] ?? '') : ($acc['email'] ?? '')));
 if (str_ends_with($email, '@medicore.local') || str_ends_with($email, '@patient.westmetro.local')) {
     $email = '';
@@ -245,7 +245,7 @@ $settingsTab = ((string) ($_GET['tab'] ?? 'profile') === 'security' || in_array(
                                     <?= badge('Primary Profile', 'success') ?>
                                 <?php endif; ?>
                                 <?php if ($role !== 'Patient' || count($linkedRecords) > 1): ?>
-                                    <form method="post" action="index.php" style="display:inline; margin:0;" onsubmit="return confirm('Are you sure you want to unlink <?= e(addslashes($lrFullName)) ?> (<?= e($lrMrn) ?>) from this account?');">
+                                    <form method="post" action="index.php" style="display:inline; margin:0;" data-confirm="Are you sure you want to unlink <?= e($lrFullName) ?> (<?= e($lrMrn) ?>) from this account?" data-confirm-title="Unlink Patient Profile" data-confirm-btn="Unlink" data-confirm-danger="1">
                                         <?= csrf_field() ?>
                                         <input type="hidden" name="action" value="unlink_patient_profile">
                                         <input type="hidden" name="patient_id" value="<?= e($lr['patient_id']) ?>">

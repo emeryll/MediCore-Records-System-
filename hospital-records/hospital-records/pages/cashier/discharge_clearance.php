@@ -17,7 +17,7 @@ $admissions = array_values(array_filter(
 <?php foreach ($admissions as $adm):
     $ptName = (string) ($adm[0] ?? '');
     $ptRec  = find_patient_record($state, $ptName);
-    $mrnStr = $ptRec ? patient_mrn_display($ptRec) : ($adm[8] ?? '');
+    $mrnStr = $ptRec ? patient_mrn_display($ptRec) : format_mrn($adm[8] ?? '');
     $aStat  = (string) ($adm[6] ?? 'Admitted');
     $bClear = (string) ($adm[7] ?? 'Pending');
     $cNotes = (string) ($adm[10] ?? '');

@@ -29,7 +29,7 @@ if ($view === 'chart' && $selPatient !== ''):
 
     $ptName   = (string) ($activeAdm['patient_name'] ?? ($activeAdm[0] ?? $selPatient));
     $ptRec    = find_patient_record($state, $ptName);
-    $mrnStr   = $ptRec ? patient_mrn_display($ptRec) : (string) ($activeAdm['mrn'] ?? ($activeAdm[8] ?? '—'));
+    $mrnStr   = $ptRec ? patient_mrn_display($ptRec) : (format_mrn($activeAdm['mrn'] ?? ($activeAdm[8] ?? '')) ?: '—');
     $aStat    = (string) ($activeAdm['status'] ?? ($activeAdm[6] ?? 'Admitted'));
     $bClear   = (string) ($activeAdm['billing_clearance'] ?? ($activeAdm[7] ?? 'Pending'));
     $dSummary = (string) ($activeAdm['discharge_order'] ?? ($activeAdm[9] ?? ''));
@@ -265,7 +265,7 @@ $pagedAdmissions = paginate_rows($admissions, 10, 'p');
                 <?php foreach ($pagedAdmissions['rows'] as $adm):
                     $ptName   = (string) ($adm['patient_name'] ?? ($adm[0] ?? '—'));
                     $ptRec    = find_patient_record($state, $ptName);
-                    $mrnStr   = $ptRec ? patient_mrn_display($ptRec) : (string) ($adm['mrn'] ?? ($adm[8] ?? '—'));
+                    $mrnStr   = $ptRec ? patient_mrn_display($ptRec) : (format_mrn($adm['mrn'] ?? ($adm[8] ?? '')) ?: '—');
                     $aStat    = (string) ($adm['status'] ?? ($adm[6] ?? 'Admitted'));
                     $roomNo   = (string) ($adm['room_number'] ?? ($adm[1] ?? '—'));
                     $bedLbl   = (string) ($adm['bed_label'] ?? 'Bed A');

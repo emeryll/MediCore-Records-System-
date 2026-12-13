@@ -10,7 +10,7 @@ $ptIdentity   = $patientParam !== '' ? resolve_patient_identity($state, $patient
 $patient      = $ptIdentity['name'];
 $ptId         = $ptIdentity['id'];
 $ptRecord     = $ptIdentity['record'] ?? ($patient !== '' ? find_patient_record($state, $patient) : null);
-$ptMrn        = $ptRecord ? patient_mrn_display($ptRecord) : $ptId;
+$ptMrn        = $ptRecord ? patient_mrn_display($ptRecord) : format_mrn($ptId);
 $ptDob        = $ptRecord ? format_birthdate($ptRecord[1] ?? '') : '—';
 $ptAge        = $ptDob !== '—' ? patient_age_label($ptDob, false, '—') : '—';
 
@@ -102,7 +102,7 @@ if ($patient === ''):
                         $aRow   = $qa['row'];
                         $aIdx   = $qa['idx'];
                         $aPtRec = find_patient_record($state, (string) ($aRow[1] ?? ''));
-                        $aMrn   = $aPtRec ? patient_mrn_display($aPtRec) : (string) ($aRow[8] ?? '—');
+                        $aMrn   = $aPtRec ? patient_mrn_display($aPtRec) : (format_mrn($aRow[8] ?? '') ?: '—');
                         $aProv  = $aPtRec ? is_provisional_patient($aPtRec) : str_starts_with((string) ($aRow[8] ?? ''), 'PROV-');
                     ?>
                         <tr>

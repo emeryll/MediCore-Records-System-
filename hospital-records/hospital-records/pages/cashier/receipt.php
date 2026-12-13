@@ -54,7 +54,7 @@ if ($payment === null): ?>
 <?php return; endif;
 
 $ptRec   = find_patient_record($state, (string) ($payment['patient_name'] ?? ''));
-$mrnStr  = $ptRec ? patient_mrn_display($ptRec) : ($ptRec[8] ?? 'MRN-1001');
+$mrnStr  = $ptRec ? patient_mrn_display($ptRec) : format_mrn($ptRec[8] ?? 'MRN-001001');
 $ptHin   = $ptRec[3] ?? '—';
 $matchedBill = null;
 foreach ($state['bills'] ?? [] as $bIdx => $b) {

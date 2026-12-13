@@ -157,6 +157,10 @@ code { font-family: inherit; background: var(--gray-100); padding: 4px 7px; bord
 .person-cell > div { display: grid; gap: 3px; }
 .person-cell span:not(.mini-avatar) { color: var(--gray-500); font-size: 10px; }
 .row-actions { display: flex; align-items: center; gap: 12px; }
+table.has-actions-col th:last-child,
+table.has-actions-col td:last-child:not([colspan]) { text-align: right; white-space: nowrap; }
+table.has-actions-col td:last-child:not([colspan]) .row-actions,
+table.has-actions-col td:last-child:not([colspan]) > div { justify-content: flex-end; }
 .row-actions button, .row-actions a, .text-link, .back-link { color: var(--teal-800); border: 0; background: transparent; font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; gap: 5px; padding: 0; }
 .row-actions button:hover, .row-actions a:hover, .text-link:hover, .back-link:hover { color: var(--teal-900); text-decoration: underline; }
 .row-actions .danger-link { color: var(--red); }
@@ -1339,3 +1343,484 @@ html { scroll-behavior: smooth; }
 }
 
 
+
+/* =========================================================================
+ * Patient Portal Redesigned Home UI (Desktop + Mobile Prototype)
+ * ========================================================================= */
+
+.pt-topbar-ident {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gray-600);
+  letter-spacing: 0.02em;
+}
+
+.pt-top-book {
+  height: 36px;
+  padding: 0 16px;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 8px;
+}
+
+.pt-top-alerts {
+  position: relative;
+  height: 36px;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 8px;
+  color: var(--teal-800);
+  border-color: var(--teal-700);
+  background: #ffffff;
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.pt-top-alerts::-webkit-details-marker { display: none; }
+.pt-alerts-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--red, #dc2626);
+  display: inline-block;
+}
+
+.pt-home-wrap {
+  max-width: 980px;
+  margin: 0 auto;
+}
+
+.pt-welcome-title {
+  font-size: 28px;
+  font-weight: 800;
+  color: var(--navy-900);
+  letter-spacing: -0.02em;
+  margin: 0 0 22px;
+}
+
+/* Boarding-Pass Appointment Ticket */
+.pt-ticket {
+  position: relative;
+  display: grid;
+  grid-template-columns: 168px 1px minmax(0, 1fr);
+  border-radius: 14px;
+  background: linear-gradient(115deg, #0d2b45 0%, #0f4556 42%, #0d6b66 100%);
+  color: #ffffff;
+  box-shadow: 0 12px 28px -10px rgba(13, 43, 69, 0.35);
+  overflow: hidden;
+  margin-bottom: 34px;
+}
+
+.pt-ticket-stub {
+  padding: 28px 22px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  background: rgba(7, 24, 40, 0.28);
+}
+
+.pt-ticket-day-month {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #5eead4;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+
+.pt-ticket-date-num {
+  font-size: 52px;
+  font-weight: 800;
+  line-height: 1;
+  color: #ffffff;
+  letter-spacing: -0.03em;
+  margin-bottom: 8px;
+}
+
+.pt-ticket-time {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.pt-ticket-divider {
+  position: relative;
+  width: 0;
+  border-left: 2px dashed rgba(255, 255, 255, 0.24);
+}
+.pt-ticket-divider::before,
+.pt-ticket-divider::after {
+  content: "";
+  position: absolute;
+  left: -12px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--gray-50);
+}
+.pt-ticket-divider::before { top: -11px; }
+.pt-ticket-divider::after  { bottom: -11px; }
+
+.pt-ticket-body {
+  padding: 26px 30px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.pt-ticket-meta {
+  margin: 0 0 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.pt-ticket-doctor {
+  margin: 0 0 4px;
+  font-size: 22px;
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: -0.01em;
+}
+
+.pt-ticket-hospital {
+  margin: 0 0 20px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+/* 4-Step Horizontal Progress Tracker */
+.pt-ticket-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.pt-step {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pt-step-bar {
+  height: 3.5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  display: block;
+}
+
+.pt-step-label {
+  font-size: 11px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.65);
+  line-height: 1.25;
+}
+
+.pt-step.is-done .pt-step-bar {
+  background: #2dd4bf;
+}
+.pt-step.is-done .pt-step-label {
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.pt-step.is-active .pt-step-bar {
+  background: #f59e0b;
+}
+.pt-step.is-active .pt-step-label {
+  color: #fbbf24;
+  font-weight: 700;
+}
+
+.pt-ticket-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pt-ticket-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 38px;
+  padding: 0 18px;
+  border-radius: 8px;
+  background: #ffffff;
+  color: var(--navy-900);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  box-shadow: 0 2px 6px rgba(10, 25, 40, 0.16);
+  transition: transform 0.14s ease, background 0.14s ease;
+}
+.pt-ticket-btn:hover {
+  background: #f0fdfa;
+  transform: translateY(-1px);
+}
+
+/* Lower 2-Column Grid: Your health file + Calendar */
+.pt-lower-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(260px, 0.95fr);
+  gap: 44px;
+  align-items: start;
+}
+
+.pt-section-heading {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--navy-900);
+  margin: 0 0 12px;
+  padding-bottom: 10px;
+  border-bottom: 1.5px solid var(--navy-900);
+}
+
+.pt-cal-heading {
+  border-bottom: none;
+  padding-bottom: 4px;
+  margin-bottom: 10px;
+}
+
+.pt-file-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.pt-file-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 6px;
+  border-bottom: 1px solid var(--gray-200);
+  text-decoration: none;
+  color: inherit;
+  transition: background 0.14s ease, padding-left 0.14s ease;
+  border-radius: 6px;
+}
+.pt-file-row:hover {
+  background: rgba(15, 118, 110, 0.05);
+  padding-left: 10px;
+}
+
+.pt-file-icon {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  color: var(--navy-800);
+  flex-shrink: 0;
+}
+
+.pt-file-copy {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pt-file-copy strong {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--navy-900);
+}
+.pt-file-copy small {
+  font-size: 12px;
+  color: var(--gray-500);
+}
+
+.pt-file-arrow {
+  font-size: 16px;
+  color: var(--gray-500);
+  padding-right: 4px;
+  transition: transform 0.14s ease, color 0.14s ease;
+}
+.pt-file-row:hover .pt-file-arrow {
+  color: var(--teal-700);
+  transform: translateX(3px);
+}
+
+/* Monthly Mini Calendar */
+.pt-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px 4px;
+  text-align: center;
+  align-items: center;
+}
+
+.pt-cal-dow {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--gray-500);
+  padding: 6px 0 8px;
+}
+
+.pt-cal-day {
+  height: 34px;
+  display: inline-grid;
+  place-items: center;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--navy-900);
+  border-radius: 7px;
+  width: 36px;
+  margin: 0 auto;
+}
+
+.pt-cal-day.is-today {
+  border: 1.5px solid var(--teal-700);
+  font-weight: 700;
+  color: var(--navy-900);
+}
+
+.pt-cal-day.is-appt {
+  background: var(--teal-700);
+  color: #ffffff;
+  font-weight: 700;
+  border-color: var(--teal-700);
+}
+
+/* Mobile Bottom Nav (Hidden on Desktop) */
+.pt-bottom-nav {
+  display: none;
+}
+
+.pt-mobile-brand {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  color: #ffffff;
+}
+.pt-plus-mark {
+  color: #2dd4bf;
+  font-weight: 900;
+  font-size: 18px;
+  line-height: 1;
+}
+
+@media (max-width: 960px) {
+  .pt-lower-grid {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+}
+
+@media (max-width: 760px) {
+  .pt-portal .topbar {
+    background: var(--navy-900);
+    border-bottom-color: rgba(255, 255, 255, 0.08);
+    padding: 0 12px;
+    gap: 8px;
+  }
+  .pt-portal .nav-toggle,
+  .pt-portal .pt-topbar-ident,
+  .pt-portal .top-divider {
+    display: none !important;
+  }
+  .pt-portal .pt-mobile-brand {
+    display: inline-flex !important;
+    margin-right: auto;
+  }
+  .pt-portal .pt-top-book {
+    height: 32px;
+    padding: 0 12px;
+    font-size: 12px;
+  }
+  .pt-portal .pt-top-alerts {
+    height: 32px;
+    padding: 0 11px;
+    font-size: 12px;
+    background: #ffffff;
+    color: var(--navy-900);
+    border-color: transparent;
+  }
+  .pt-portal .account-avatar-btn {
+    width: 32px;
+    height: 32px;
+    font-size: 11px;
+  }
+  .pt-portal .page-content {
+    padding: 18px 16px 86px;
+  }
+
+  .pt-welcome-title {
+    font-size: 24px;
+    margin-bottom: 16px;
+  }
+
+  /* Mobile Vertical Ticket Card */
+  .pt-ticket {
+    grid-template-columns: 1fr;
+    margin-bottom: 24px;
+  }
+  .pt-ticket-stub {
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: center;
+    gap: 12px;
+    padding: 18px 20px;
+  }
+  .pt-ticket-date-num {
+    font-size: 38px;
+    margin-bottom: 0;
+  }
+  .pt-ticket-divider {
+    width: 100%;
+    height: 0;
+    border-left: none;
+    border-top: 2px dashed rgba(255, 255, 255, 0.24);
+  }
+  .pt-ticket-divider::before,
+  .pt-ticket-divider::after {
+    top: -11px;
+    bottom: auto;
+  }
+  .pt-ticket-divider::before { left: -11px; right: auto; }
+  .pt-ticket-divider::after  { right: -11px; left: auto; }
+  .pt-ticket-body {
+    padding: 20px;
+  }
+  .pt-ticket-doctor {
+    font-size: 20px;
+  }
+  .pt-ticket-btn {
+    width: 100%;
+  }
+
+  /* Fixed Bottom Tab Bar */
+  .pt-bottom-nav {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 60;
+    background: #ffffff;
+    border-top: 1px solid var(--gray-200);
+    padding: 6px 4px 8px;
+    box-shadow: 0 -4px 14px rgba(15, 23, 42, 0.06);
+  }
+  .pt-bottom-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    text-decoration: none;
+    color: var(--gray-500);
+    font-size: 10px;
+    font-weight: 600;
+    padding: 4px 2px;
+    border-radius: 8px;
+  }
+  .pt-bottom-tab.active {
+    color: var(--teal-700);
+    font-weight: 700;
+  }
+}

@@ -9,7 +9,7 @@ $allBills = [];
 foreach ($state['bills'] ?? [] as $idx => $b) {
     $norm        = normalize_bill_row($b, $idx);
     $ptRec       = find_patient_record($state, $norm['patient']);
-    $norm['mrn'] = $ptRec ? patient_mrn_display($ptRec) : ($ptRec[8] ?? '');
+    $norm['mrn'] = $ptRec ? patient_mrn_display($ptRec) : format_mrn($ptRec[8] ?? '');
     $allBills[]  = $norm;
 }
 
@@ -26,7 +26,7 @@ foreach ($allBills as $b) {
         $ptRec = find_patient_record($state, $pName);
         $patientsMap[$pName] = [
             'patient'     => $pName,
-            'mrn'         => $ptRec ? patient_mrn_display($ptRec) : ($b['mrn'] ?: '—'),
+            'mrn'         => $ptRec ? patient_mrn_display($ptRec) : (format_mrn($b['mrn'] ?? '') ?: '—'),
             'bills'       => [],
             'total_bills' => 0,
             'total_billed'=> 0.0,
@@ -169,7 +169,7 @@ $isProcessingStep = ($selectedBill !== null && $reqPt !== '');
     <!-- STEP 2: PROCEED TO PAYMENT PROCESSING VIEW -->
     <?php
     $ptRec   = find_patient_record($state, $selectedBill['patient']);
-    $mrnStr  = $ptRec ? patient_mrn_display($ptRec) : ($ptRec[8] ?? 'MRN-1001');
+    $mrnStr  = $ptRec ? patient_mrn_display($ptRec) : format_mrn($ptRec[8] ?? 'MRN-001001');
     $ptHin   = $ptRec[3] ?? '—';
     $ptPhone = $ptRec[2] ?? '—';
     $balNum  = round($selectedBill['balance'], 2);

@@ -1975,10 +1975,27 @@ $subtitle = match (true) {
                 <input type="hidden" name="active" value="1">
 
             <?php elseif ($isApptDetail): ?>
-                <?php $currSt = $apptRow[3] ?? 'Scheduled'; ?>
-                <div class="panel" style="padding:16px; margin-bottom:14px; background:var(--gray-50);">
-                    <p style="margin:0 0 6px;"><strong>Patient:</strong> <?= e($apptRow[1] ?? '—') ?> · <strong>Status:</strong> <?= badge($currSt, status_tone($currSt)) ?></p>
-                    <p style="margin:0;"><strong>Doctor:</strong> <?= e($apptRow[5] ?? '—') ?> (<?= e($apptRow[6] ?? 'Outpatient') ?>) · <strong>Scheduled:</strong> <?= e(($apptRow[7] ?? 'Today') . ' at ' . ($apptRow[0] ?? '09:00')) ?></p>
+                <?php
+                $currSt     = $apptRow[3] ?? 'Scheduled';
+                $apptPtRec  = find_patient_record($state, (string) ($apptRow[1] ?? '')) ?: find_patient_record($state, (string) ($apptRow[8] ?? ''));
+                $apptPtName = $apptPtRec && !empty($apptPtRec[0]) ? (string) $apptPtRec[0] : (string) ($apptRow[1] ?? '—');
+                $apptPtMrn  = $apptPtRec ? patient_mrn_display($apptPtRec) : format_mrn($apptRow[8] ?? '');
+                $apptRegLbl = ($apptPtRec && is_provisional_patient($apptPtRec)) ? 'Provisional' : 'Registered';
+                ?>
+                <div class="panel" style="padding:16px; margin-bottom:14px; background:var(--gray-50); display:grid; gap:6px;">
+                    <p style="margin:0;">
+                        <strong>Patient:</strong> <?= e($apptPtName) ?>
+                        <?php if ($apptPtMrn !== ''): ?><code><?= e($apptPtMrn) ?></code><?php endif; ?>
+                        <?= badge($apptRegLbl, status_tone($apptRegLbl)) ?>
+                    </p>
+                    <p style="margin:0;">
+                        <strong>Doctor:</strong> <?= e($apptRow[5] ?? '—') ?> (<?= e($apptRow[6] ?? 'Outpatient') ?>)
+                    </p>
+                    <p style="margin:0;">
+                        <strong>Visit Type:</strong> <?= e($apptRow[2] ?? 'Consultation') ?> ·
+                        <strong>Scheduled:</strong> <?= e(($apptRow[7] ?? 'Today') . ' at ' . ($apptRow[0] ?? '09:00')) ?> ·
+                        <strong>Status:</strong> <?= badge($currSt, status_tone($currSt)) ?>
+                    </p>
                 </div>
                 <div class="form-grid">
                     <?= field('Chief complaint / Notes', 'complaint', 'Reason for visit', 'text', $apptRow[4] ?? '') ?>

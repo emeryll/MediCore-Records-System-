@@ -117,33 +117,18 @@ $toolbar = toolbar_open('patients')
 echo table_open([
     'Patient Name',
     'MRN',
-    'Status',
-    'Birthdate & Age',
-    'Sex',
-    'Phone Number',
-    'Address',
     'Actions',
 ], $toolbar);
 
 foreach ($paged['rows'] as $p):
-    $isProv     = is_provisional_patient($p);
-    $regStatus  = $isProv ? 'Provisional' : 'Registered';
-    $mrn        = patient_mrn_display($p, '');
-    $phVer      = !empty($p['phone_verified']);
-    $isStale    = is_stale_provisional($p);
-    $ptKey      = (string) ($p[8] ?? $p[0]);
-    $hasNoPhone = !empty($p['no_phone']) || empty($p[2]) || $p[2] === '—';
+    $isProv = is_provisional_patient($p);
+    $mrn    = patient_mrn_display($p, '');
 ?>
     <tr>
         <td>
             <div class="cell-user">
                 <?= mini_avatar((string) $p[0]) ?>
-                <div>
-                    <strong><?= e((string) $p[0]) ?></strong>
-                    <?php if (!empty($p['email'])): ?>
-                        <small style="display:block; color:var(--gray-500); font-size:11.5px;"><?= e((string) $p['email']) ?></small>
-                    <?php endif; ?>
-                </div>
+                <strong><?= e((string) $p[0]) ?></strong>
             </div>
         </td>
         <td>
@@ -152,40 +137,6 @@ foreach ($paged['rows'] as $p):
             <?php else: ?>
                 <span style="color:var(--gray-400); font-size:12px;">— <em>(None)</em></span>
             <?php endif; ?>
-        </td>
-        <td>
-            <?= badge($regStatus, status_tone($regStatus)) ?>
-            <?php if ($isStale): ?>
-                <?= badge('Stale', 'danger') ?>
-            <?php endif; ?>
-        </td>
-        <td>
-            <div><?= e(format_birthdate((string) $p[1])) ?></div>
-            <small style="color:var(--gray-500);"><?= e(patient_age_label((string) $p[1], true)) ?></small>
-        </td>
-        <td><?= e((string) ($p[5] ?? '—')) ?></td>
-        <td>
-            <?php if ($hasNoPhone): ?>
-                <div style="color:var(--gray-500); font-size:12.5px;">— (No phone)</div>
-                <small style="display:inline-block; margin-top:2px; font-size:11px; font-weight:600; color:var(--gray-500);">No account (no phone)</small>
-            <?php else: ?>
-                <div style="font-family:monospace; font-size:13px;"><?= e((string) $p[2]) ?></div>
-                <?php if ($isProv || !$phVer): ?>
-                    <small style="color:var(--amber-700); font-size:11px;">Unverified</small>
-                <?php else: ?>
-                    <small style="color:var(--teal-700); font-size:11px;">✓ OTP Verified</small>
-                <?php endif; ?>
-            <?php endif; ?>
-        </td>
-        <td style="max-width:230px; font-size:12.5px; color:var(--gray-600);">
-            <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:6px;">
-                <span><?= e($isProv ? 'Pending check-in verification' : (string) ($p[7] ?: '—')) ?></span>
-                <?php if (!$isProv && $role === 'Staff'): ?>
-                    <a href="<?= e(url(['page' => 'patients', 'modal' => 'Edit patient address', 'patient' => $p[0]])) ?>" title="Edit residential address" style="color:var(--teal-700); display:inline-flex; align-items:center; flex-shrink:0; padding:2px;">
-                        <?= icon('edit', 14) ?>
-                    </a>
-                <?php endif; ?>
-            </div>
         </td>
         <td>
             <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
@@ -218,7 +169,7 @@ foreach ($paged['rows'] as $p):
 
 <?php if (!$paged['rows']): ?>
     <tr>
-        <td colspan="8"><?= filtered_empty('No matching patient records found.') ?></td>
+        <td colspan="3"><?= filtered_empty('No matching patient records found.') ?></td>
     </tr>
 <?php endif; ?>
 

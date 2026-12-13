@@ -26,7 +26,7 @@ foreach ($records as $rec) {
 $conditions = array_unique(array_slice($conditions, 0, 4));
 $meds       = array_unique(array_slice($meds, 0, 4));
 $ptRecord   = $ptIdentity['record'] ?? find_patient_record($state, $patient);
-$ptMrn      = $ptRecord ? patient_mrn_display($ptRecord) : $ptId;
+$ptMrn      = $ptRecord ? patient_mrn_display($ptRecord) : format_mrn($ptId);
 $ptDob      = format_birthdate($ptRecord[1] ?? '');
 $ptAge      = patient_age_label($ptDob, false, '—');
 $ptSex      = $ptRecord[5] ?? 'Not specified';

@@ -46,9 +46,19 @@ function post_button(string $label, string $action, array $fields = [], array $o
             . (isset($opts['icon']) ? icon($opts['icon'], 17) : '') . '<span>' . e($label) . '</span></button>';
     }
     $confirmMsg = $opts['confirm_msg'] ?? 'Are you sure about this action?';
-    $confirmAttr = (($opts['confirm'] ?? true) !== false && $action !== 'read_notifications')
-        ? ' onsubmit="return confirm(' . htmlspecialchars(json_encode($confirmMsg), ENT_QUOTES, 'UTF-8') . ');"'
-        : '';
+    $confirmAttr = '';
+    if (($opts['confirm'] ?? true) !== false && $action !== 'read_notifications') {
+        $confirmAttr = ' data-confirm="' . e($confirmMsg) . '"';
+        if (!empty($opts['confirm_title'])) {
+            $confirmAttr .= ' data-confirm-title="' . e((string) $opts['confirm_title']) . '"';
+        }
+        if ($label !== '') {
+            $confirmAttr .= ' data-confirm-btn="' . e($label) . '"';
+        }
+        if (($opts['variant'] ?? '') === 'danger') {
+            $confirmAttr .= ' data-confirm-danger="1"';
+        }
+    }
     return '<form method="post" action="index.php" class="inline-form"' . $confirmAttr . '>' . $hidden . $btn . '</form>';
 }
 
@@ -234,7 +244,9 @@ function filter_button(string $label = 'Apply'): string
 
 function table_open(array $headers, string $toolbar = ''): string
 {
-    $html = '<div class="table-card">' . $toolbar . '<div class="table-scroll"><table><thead><tr>';
+    $lastHeader = !empty($headers) ? strtolower(trim((string) end($headers))) : '';
+    $tableClass = str_contains($lastHeader, 'action') ? ' class="has-actions-col"' : '';
+    $html = '<div class="table-card">' . $toolbar . '<div class="table-scroll"><table' . $tableClass . '><thead><tr>';
     foreach ($headers as $h) {
         $html .= '<th>' . e($h) . '</th>';
     }
