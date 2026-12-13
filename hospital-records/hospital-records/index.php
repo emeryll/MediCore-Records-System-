@@ -4013,6 +4013,9 @@ foreach ($nav as [$label, , $slug]) {
 if ($page === 'book') {
     $title = 'Book appointment';
 }
+if ($page === 'settings' || $page === 'profile') {
+    $title = 'Settings';
+}
 $navActive = $page === 'book' ? 'appointments' : $page;
 
 /* ---------------------------------------------------------------

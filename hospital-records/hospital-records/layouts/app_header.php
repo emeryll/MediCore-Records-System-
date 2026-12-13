@@ -18,6 +18,158 @@ $unread = count(array_filter($notes, static fn ($n) => is_array($n) && empty($n[
     <title><?= e($title) ?> · <?= e(APP_NAME) ?> (Zamboanga City)</title>
     <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="assets/css/style.css?v=<?= filemtime(__DIR__ . '/../assets/css/style.css') ?>">
+    <style>
+        /* Topbar User Avatar Dropdown (Settings & Logout across all roles) */
+        .account-menu-wrap {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+        }
+        .account-avatar-btn {
+            position: relative;
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: var(--teal-700, #0f766e);
+            color: #ffffff;
+            border: none;
+            font-weight: 800;
+            font-size: 13.5px;
+            letter-spacing: 0.02em;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.16);
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+            font-family: inherit;
+            padding: 0;
+        }
+        .account-avatar-btn:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 10px rgba(15, 23, 42, 0.22);
+        }
+        .account-avatar-chevron {
+            position: absolute;
+            bottom: -2px;
+            right: -3px;
+            width: 17px;
+            height: 17px;
+            border-radius: 50%;
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.16);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--teal-700, #0f766e);
+            transition: transform 0.18s ease;
+        }
+        .account-menu-wrap.open .account-avatar-chevron {
+            transform: rotate(180deg);
+        }
+        .account-dropdown-card {
+            position: absolute;
+            top: calc(100% + 10px);
+            right: 0;
+            min-width: 265px;
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 14px;
+            box-shadow: 0 18px 36px -10px rgba(15, 23, 42, 0.18), 0 4px 12px -2px rgba(15, 23, 42, 0.08);
+            padding: 8px 0;
+            z-index: 500;
+            display: none;
+        }
+        .account-menu-wrap.open .account-dropdown-card {
+            display: block;
+            animation: acctMenuFade 0.14s ease-out;
+        }
+        @keyframes acctMenuFade {
+            from { opacity: 0; transform: translateY(-5px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+        .account-dropdown-head {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px 16px 14px;
+            border-bottom: 1px solid #e2e8f0;
+            margin-bottom: 6px;
+        }
+        .account-dropdown-avatar {
+            width: 42px;
+            height: 42px;
+            border-radius: 50%;
+            background: var(--teal-700, #0f766e);
+            color: #ffffff;
+            font-weight: 800;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        .account-dropdown-meta {
+            min-width: 0;
+            flex: 1;
+        }
+        .account-dropdown-name {
+            display: block;
+            font-size: 14px;
+            font-weight: 700;
+            color: #0f172a;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .account-dropdown-role {
+            display: block;
+            font-size: 12.5px;
+            color: #64748b;
+            margin-top: 2px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .account-dropdown-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            width: 100%;
+            padding: 10px 18px;
+            font-size: 14px;
+            font-weight: 500;
+            color: #1e293b;
+            background: transparent;
+            border: none;
+            text-align: left;
+            text-decoration: none;
+            cursor: pointer;
+            font-family: inherit;
+            transition: background 0.12s ease;
+        }
+        .account-dropdown-item:hover {
+            background: #f8fafc;
+            text-decoration: none;
+        }
+        .account-dropdown-item svg {
+            width: 18px;
+            height: 18px;
+            color: #64748b;
+            flex-shrink: 0;
+        }
+        .account-dropdown-item.is-logout {
+            color: #e11d48;
+            font-weight: 600;
+        }
+        .account-dropdown-item.is-logout svg {
+            color: #e11d48;
+        }
+        .account-dropdown-item.is-logout:hover {
+            background: #fff1f2;
+        }
+    </style>
     <script src="assets/js/ph_address.js?v=<?= filemtime(__DIR__ . '/../assets/js/ph_address.js') ?>"></script>
     <script>
     document.addEventListener('DOMContentLoaded', function() {
@@ -43,18 +195,51 @@ $unread = count(array_filter($notes, static fn ($n) => is_array($n) && empty($n[
 <body>
 <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
 <div class="app-shell">
+    <?php
+    $isSettingsView = in_array($page, ['settings', 'profile'], true);
+    $settingsFlow   = (string) ($_GET['flow'] ?? '');
+    $activeSettingsTab = ((string) ($_GET['tab'] ?? 'profile') === 'security' || in_array($settingsFlow, ['verify_phone', 'verify_email'], true)) ? 'security' : 'profile';
+    $portalBackLabel = $role === 'Staff' ? 'Front Desk' : ($role . ' Portal');
+    ?>
     <aside class="sidebar" id="app-sidebar">
         <?= logo(true) ?>
-        <div class="role-chip"><span><?= e($role === 'Staff' ? 'Front Desk' : $role) ?></span> Portal</div>
-        <nav>
-            <?php foreach ($nav as [$label, $iconName, $slug]): $active = $slug === ($navActive ?? $page); ?>
-                <a class="nav-item <?= $active ? 'active' : '' ?>" href="<?= e(url(['page' => $slug])) ?>">
-                    <?= icon($iconName) ?>
-                    <span><?= e($label) ?></span>
-                    <?= $active ? icon('chevron', 15) : '' ?>
+        <?php if ($isSettingsView): ?>
+            <div style="padding:0 14px 12px;">
+                <a href="<?= e(url(['page' => 'dashboard'])) ?>"
+                   style="display:inline-flex; align-items:center; gap:8px; width:100%; padding:9px 12px; border-radius:9px; background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.12); color:#e2e8f0; font-size:13px; font-weight:600; text-decoration:none; transition:background 0.15s;"
+                   onmouseover="this.style.background='rgba(255,255,255,0.14)'"
+                   onmouseout="this.style.background='rgba(255,255,255,0.08)'">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M19 12H5M12 19l-7-7 7-7"/>
+                    </svg>
+                    <span>Back to <?= e($portalBackLabel) ?></span>
                 </a>
-            <?php endforeach; ?>
-        </nav>
+            </div>
+            <div class="role-chip"><span>Account</span> Settings</div>
+            <nav>
+                <a class="nav-item <?= $activeSettingsTab === 'profile' ? 'active' : '' ?>" href="<?= e(url(['page' => 'settings', 'tab' => 'profile'])) ?>">
+                    <?= icon('user') ?>
+                    <span>Profile</span>
+                    <?= $activeSettingsTab === 'profile' ? icon('chevron', 15) : '' ?>
+                </a>
+                <a class="nav-item <?= $activeSettingsTab === 'security' ? 'active' : '' ?>" href="<?= e(url(['page' => 'settings', 'tab' => 'security'])) ?>">
+                    <?= icon('shield') ?>
+                    <span>Security</span>
+                    <?= $activeSettingsTab === 'security' ? icon('chevron', 15) : '' ?>
+                </a>
+            </nav>
+        <?php else: ?>
+            <div class="role-chip"><span><?= e($role === 'Staff' ? 'Front Desk' : $role) ?></span> Portal</div>
+            <nav>
+                <?php foreach ($nav as [$label, $iconName, $slug]): $active = $slug === ($navActive ?? $page); ?>
+                    <a class="nav-item <?= $active ? 'active' : '' ?>" href="<?= e(url(['page' => $slug])) ?>">
+                        <?= icon($iconName) ?>
+                        <span><?= e($label) ?></span>
+                        <?= $active ? icon('chevron', 15) : '' ?>
+                    </a>
+                <?php endforeach; ?>
+            </nav>
+        <?php endif; ?>
         <div class="support-card">
             <span class="support-icon"><?= icon('shield') ?></span>
             <strong>West Metro Medical Center</strong>
@@ -198,21 +383,44 @@ $unread = count(array_filter($notes, static fn ($n) => is_array($n) && empty($n[
                 $headerDisplayName = ($role === 'Patient' && !empty($_SESSION['active_patient_name'])) ? (string) $_SESSION['active_patient_name'] : $name;
                 $activeMrn = format_mrn($_SESSION['active_patient_mrn'] ?? '');
                 $headerDisplaySub  = ($role === 'Patient' && $activeMrn !== '') ? $activeMrn : current_user_title($role);
+                $headerInitials    = initials($headerDisplayName, 2);
                 ?>
-                <a href="<?= e(url(['page' => 'profile'])) ?>" class="btn btn-secondary btn-sm" style="display:flex; align-items:center; gap:6px; height:34px; padding:0 12px; font-size:12.5px; font-weight:600; text-decoration:none; margin-right:4px;">
-                    <?= icon('user', 14) ?>
-                    <span>Profile</span>
-                </a>
-                <div class="avatar"><?= e(initials($headerDisplayName, 2)) ?></div>
-                <div class="user-copy">
-                    <strong><?= e($headerDisplayName) ?></strong>
-                    <span><?= e($headerDisplaySub) ?></span>
+                <div class="account-menu-wrap" id="account-menu-wrap">
+                    <button type="button" class="account-avatar-btn" id="account-avatar-btn" aria-label="Account menu" aria-expanded="false" aria-haspopup="true">
+                        <?= e($headerInitials) ?>
+                        <span class="account-avatar-chevron">
+                            <svg width="11" height="11" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.6" d="M19 9l-7 7-7-7"></path>
+                            </svg>
+                        </span>
+                    </button>
+                    <div class="account-dropdown-card" id="account-dropdown-card" role="menu">
+                        <div class="account-dropdown-head">
+                            <div class="account-dropdown-avatar"><?= e($headerInitials) ?></div>
+                            <div class="account-dropdown-meta">
+                                <span class="account-dropdown-name" title="<?= e($headerDisplayName) ?>"><?= e($headerDisplayName) ?></span>
+                                <span class="account-dropdown-role" title="<?= e($headerDisplaySub) ?>"><?= e($headerDisplaySub) ?></span>
+                            </div>
+                        </div>
+                        <a href="<?= e(url(['page' => 'settings', 'tab' => 'profile'])) ?>" class="account-dropdown-item" role="menuitem">
+                            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path>
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                            </svg>
+                            <span>Settings</span>
+                        </a>
+                        <form method="post" action="index.php" style="margin:0;">
+                            <input type="hidden" name="action" value="logout">
+                            <?= csrf_field() ?>
+                            <button type="submit" class="account-dropdown-item is-logout" role="menuitem">
+                                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path>
+                                </svg>
+                                <span>Logout</span>
+                            </button>
+                        </form>
+                    </div>
                 </div>
-                <form method="post" action="index.php" class="inline-form">
-                    <input type="hidden" name="action" value="logout">
-                    <?= csrf_field() ?>
-                    <button class="icon-btn" aria-label="Log out" type="submit"><?= icon('logout') ?></button>
-                </form>
             </div>
             <!-- Role Switch Password Modal -->
             <div id="role-switch-password-modal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.6); backdrop-filter:blur(3px); z-index:9999; align-items:center; justify-content:center;">

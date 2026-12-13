@@ -82,13 +82,17 @@ $pendingEmail = (string) ($_SESSION['pending_profile_email'] ?? '');
 $pendingEmailOtp = (string) ($_SESSION['pending_profile_email_otp'] ?? '');
 $pendingLinkPatient = $_SESSION['pending_link_patient'] ?? null;
 $linkedRecords = function_exists('db_get_account_linked_patients') ? db_get_account_linked_patients($currentUid) : [];
+$settingsTab = ((string) ($_GET['tab'] ?? 'profile') === 'security' || in_array($updateFlow, ['verify_phone', 'verify_email'], true)) ? 'security' : 'profile';
 ?>
 <?= page_title(
-    'My Profile',
-    'View your hospital registration details and manage your verified credentials, contact details, and security password.'
+    $settingsTab === 'security' ? 'Security' : 'Profile',
+    $settingsTab === 'security'
+        ? 'Update your account password, verified email address, and mobile phone number.'
+        : 'View your official West Metro Medical Center registration details, residential address, and linked patient records.'
 ) ?>
 
-<!-- Main Profile Summary Card -->
+<?php if ($settingsTab === 'profile'): ?>
+<!-- PROFILE TAB: Main Profile Summary Card -->
 <div style="display:grid; grid-template-columns: 1fr; gap: 24px; width:100%;">
     <section class="panel">
         <div class="panel-head" style="align-items: center; border-bottom: 1px solid var(--gray-200); padding-bottom: 16px;">
@@ -121,20 +125,11 @@ $linkedRecords = function_exists('db_get_account_linked_patients') ? db_get_acco
                 </div>
             </div>
 
-            <!-- 3 PHASE 4 BUTTONS -->
-            <div style="display:flex; flex-wrap:wrap; gap:10px;">
-                <button type="button" class="btn btn-primary" onclick="openProfileModal('modal-update-phone')" style="display:inline-flex; align-items:center; gap:6px;">
-                    <?= icon('phone', 16) ?>
-                    <span>Update Phone Number</span>
-                </button>
-                <button type="button" class="btn btn-primary" onclick="openProfileModal('modal-update-email')" style="display:inline-flex; align-items:center; gap:6px;">
-                    <?= icon('mail', 16) ?>
-                    <span><?= $hasEmail ? 'Update Email' : 'Add Email' ?></span>
-                </button>
-                <button type="button" class="btn btn-secondary" onclick="openProfileModal('modal-change-password')" style="display:inline-flex; align-items:center; gap:6px;">
-                    <?= icon('lock', 16) ?>
-                    <span>Change Password</span>
-                </button>
+            <div>
+                <a href="<?= e(url(['page' => 'settings', 'tab' => 'security'])) ?>" class="btn btn-secondary" style="display:inline-flex; align-items:center; gap:6px; text-decoration:none;">
+                    <?= icon('shield', 16) ?>
+                    <span>Manage Security (Password, Email &amp; Phone)</span>
+                </a>
             </div>
         </div>
 
@@ -153,7 +148,7 @@ $linkedRecords = function_exists('db_get_account_linked_patients') ? db_get_acco
             <div class="panel" style="padding:14px 16px; background:#f8fafc; border-radius:8px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
                     <span style="font-size:11px; text-transform:uppercase; font-weight:700; color:var(--gray-500);">Verified Mobile Number</span>
-                    <button type="button" onclick="openProfileModal('modal-update-phone')" style="background:none; border:none; color:var(--teal-700); font-size:12px; font-weight:600; cursor:pointer; text-decoration:underline;">Update</button>
+                    <a href="<?= e(url(['page' => 'settings', 'tab' => 'security'])) ?>" style="color:var(--teal-700); font-size:12px; font-weight:600; text-decoration:underline;">Manage in Security</a>
                 </div>
                 <strong style="font-size:15px; color:var(--navy-900); font-family:monospace;"><?= e($phone ?: '—') ?></strong>
             </div>
@@ -161,7 +156,7 @@ $linkedRecords = function_exists('db_get_account_linked_patients') ? db_get_acco
             <div class="panel" style="padding:14px 16px; background:#f8fafc; border-radius:8px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
                     <span style="font-size:11px; text-transform:uppercase; font-weight:700; color:var(--gray-500);">Email Address</span>
-                    <button type="button" onclick="openProfileModal('modal-update-email')" style="background:none; border:none; color:var(--teal-700); font-size:12px; font-weight:600; cursor:pointer; text-decoration:underline;"><?= $hasEmail ? 'Update' : 'Add' ?></button>
+                    <a href="<?= e(url(['page' => 'settings', 'tab' => 'security'])) ?>" style="color:var(--teal-700); font-size:12px; font-weight:600; text-decoration:underline;">Manage in Security</a>
                 </div>
                 <strong style="font-size:15px; color:var(--navy-900);"><?= e($hasEmail ? $email : 'Not set') ?></strong>
             </div>
@@ -265,6 +260,61 @@ $linkedRecords = function_exists('db_get_account_linked_patients') ? db_get_acco
         </div>
     </section>
 </div>
+<?php else: ?>
+<!-- SECURITY TAB: Password, Email & Phone Number -->
+<div style="display:grid; grid-template-columns: 1fr; gap: 20px; width:100%;">
+    <section class="panel">
+        <div class="panel-head" style="align-items: center; border-bottom: 1px solid var(--gray-200); padding-bottom: 16px;">
+            <div>
+                <h2>Security &amp; Sign-In Credentials</h2>
+                <p>Update your account password, verified email address, and mobile phone number</p>
+            </div>
+            <?= badge('Protected Account', 'success') ?>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:14px; margin-top:18px;">
+            <!-- 1. Password -->
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:14px; padding:16px 18px; background:#f8fafc; border:1px solid var(--gray-200); border-radius:10px;">
+                <div>
+                    <span style="font-size:11px; text-transform:uppercase; font-weight:700; color:var(--gray-500); display:block; margin-bottom:4px;">Account Password</span>
+                    <strong style="font-size:15px; color:var(--navy-900); letter-spacing:2px;">••••••••••••</strong>
+                    <p style="margin:4px 0 0; font-size:12.5px; color:var(--gray-600);">Use a strong, unique password to protect your West Metro Medical Center account.</p>
+                </div>
+                <button type="button" class="btn btn-primary" onclick="openProfileModal('modal-change-password')" style="display:inline-flex; align-items:center; gap:6px;">
+                    <?= icon('lock', 16) ?>
+                    <span>Change Password</span>
+                </button>
+            </div>
+
+            <!-- 2. Email Address -->
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:14px; padding:16px 18px; background:#f8fafc; border:1px solid var(--gray-200); border-radius:10px;">
+                <div>
+                    <span style="font-size:11px; text-transform:uppercase; font-weight:700; color:var(--gray-500); display:block; margin-bottom:4px;">Email Address</span>
+                    <strong style="font-size:15px; color:var(--navy-900);"><?= e($hasEmail ? $email : 'Not set') ?></strong>
+                    <p style="margin:4px 0 0; font-size:12.5px; color:var(--gray-600);">Requires a 6-digit verification code sent to your new email address before updating.</p>
+                </div>
+                <button type="button" class="btn btn-primary" onclick="openProfileModal('modal-update-email')" style="display:inline-flex; align-items:center; gap:6px;">
+                    <?= icon('mail', 16) ?>
+                    <span><?= $hasEmail ? 'Update Email' : 'Add Email' ?></span>
+                </button>
+            </div>
+
+            <!-- 3. Verified Mobile Number -->
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:14px; padding:16px 18px; background:#f8fafc; border:1px solid var(--gray-200); border-radius:10px;">
+                <div>
+                    <span style="font-size:11px; text-transform:uppercase; font-weight:700; color:var(--gray-500); display:block; margin-bottom:4px;">Verified Mobile Number</span>
+                    <strong style="font-size:15px; color:var(--navy-900); font-family:monospace;"><?= e($phone ?: '—') ?></strong>
+                    <p style="margin:4px 0 0; font-size:12.5px; color:var(--gray-600);">Requires a 6-digit SMS OTP verification code sent to your new mobile number before updating.</p>
+                </div>
+                <button type="button" class="btn btn-primary" onclick="openProfileModal('modal-update-phone')" style="display:inline-flex; align-items:center; gap:6px;">
+                    <?= icon('phone', 16) ?>
+                    <span>Update Phone Number</span>
+                </button>
+            </div>
+        </div>
+    </section>
+</div>
+<?php endif; ?>
 
 <!-- ==============================================================
      PHASE 4 MODALS (HIDDEN BY DEFAULT, OPENS ONLY ON BUTTON CLICK)

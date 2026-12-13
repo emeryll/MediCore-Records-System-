@@ -14,7 +14,6 @@ function nav_for(string $role): array
             ['Archive', 'archive', 'archive'],
             ['Audit Log', 'history', 'audit-logs'],
             ['Reports', 'printer', 'sales-records'],
-            ['Profile', 'patient', 'profile'],
         ],
         'Staff' => [
             ['Dashboard', 'grid', 'dashboard'],
@@ -22,7 +21,6 @@ function nav_for(string $role): array
             ['Appointments', 'calendar', 'appointments'],
             ['Admissions', 'clipboard', 'admissions'],
             ['Rooms', 'bed', 'staff-rooms'],
-            ['Profile', 'patient', 'profile'],
         ],
         'Cashier' => [
             ['Dashboard', 'grid', 'dashboard'],
@@ -31,7 +29,6 @@ function nav_for(string $role): array
             ['Discharge Clearance', 'shield', 'discharge-clearance'],
             ['Payment History', 'history', 'payment-history'],
             ['End-of-Day Report', 'printer', 'daily-report'],
-            ['Profile', 'patient', 'profile'],
         ],
         'Patient' => [
             ['Dashboard', 'grid', 'dashboard'],
@@ -40,7 +37,6 @@ function nav_for(string $role): array
             ['Medical History', 'history', 'history'],
             ['Prescriptions', 'pill', 'prescriptions'],
             ['Bills', 'card', 'bills'],
-            ['Profile', 'patient', 'profile'],
         ],
         default => [
             ['Dashboard', 'grid', 'dashboard'],
@@ -50,7 +46,6 @@ function nav_for(string $role): array
             ['Consultation', 'clipboard', 'consultation'],
             ['Admissions', 'bed', 'doctor-admissions'],
             ['Lab Results', 'flask', 'lab-results'],
-            ['Profile', 'patient', 'profile'],
         ],
     };
 }
@@ -70,6 +65,7 @@ function routes_for(string $role): array
             'audit-logs'        => 'pages/admin/audit.php',
             'sales-records'     => 'pages/admin/sales.php',
             'profile'           => 'pages/shared/my_profile.php',
+            'settings'          => 'pages/shared/my_profile.php',
         ],
         'Staff' => [
             'dashboard'    => 'pages/staff/dashboard.php',
@@ -79,6 +75,7 @@ function routes_for(string $role): array
             'staff-rooms'  => 'pages/staff/rooms.php',
             'book'         => 'pages/shared/book.php',
             'profile'      => 'pages/shared/my_profile.php',
+            'settings'     => 'pages/shared/my_profile.php',
         ],
         'Cashier' => [
             'dashboard'           => 'pages/cashier/dashboard.php',
@@ -88,6 +85,7 @@ function routes_for(string $role): array
             'payment-history'     => 'pages/cashier/payment_history.php',
             'daily-report'        => 'pages/cashier/daily_report.php',
             'profile'             => 'pages/shared/my_profile.php',
+            'settings'            => 'pages/shared/my_profile.php',
         ],
         'Patient' => [
             'dashboard'     => 'pages/patient/home.php',
@@ -98,6 +96,7 @@ function routes_for(string $role): array
             'prescriptions' => 'pages/patient/prescriptions.php',
             'bills'         => 'pages/patient/bills.php',
             'profile'       => 'pages/shared/my_profile.php',
+            'settings'      => 'pages/shared/my_profile.php',
         ],
         default => [
             'dashboard'         => 'pages/doctor/dashboard.php',
@@ -108,6 +107,7 @@ function routes_for(string $role): array
             'doctor-admissions' => 'pages/doctor/admissions.php',
             'lab-results'       => 'pages/doctor/lab_results.php',
             'profile'           => 'pages/shared/my_profile.php',
+            'settings'          => 'pages/shared/my_profile.php',
         ],
     };
 }

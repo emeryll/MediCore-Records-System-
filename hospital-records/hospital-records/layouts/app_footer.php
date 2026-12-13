@@ -32,6 +32,25 @@
     });
     window.addEventListener('resize', function () { if (window.innerWidth > 760) setOpen(false); });
 })();
+(function () {
+    var wrap = document.getElementById('account-menu-wrap');
+    var btn  = document.getElementById('account-avatar-btn');
+    if (!wrap || !btn) return;
+    function setAccountOpen(open) {
+        wrap.classList.toggle('open', open);
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+    btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        setAccountOpen(!wrap.classList.contains('open'));
+    });
+    document.addEventListener('click', function (e) {
+        if (!wrap.contains(e.target)) setAccountOpen(false);
+    });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') setAccountOpen(false);
+    });
+})();
 </script>
 </body>
 </html>
