@@ -17,6 +17,9 @@ $unread = count(array_filter($notes, static fn ($n) => is_array($n) && empty($n[
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= e($title) ?> · <?= e(APP_NAME) ?> (Zamboanga City)</title>
     <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="assets/css/style.css?v=<?= filemtime(__DIR__ . '/../assets/css/style.css') ?>">
     <style>
         /* Topbar User Avatar Dropdown (Settings & Logout across all roles) */
@@ -194,7 +197,7 @@ $unread = count(array_filter($notes, static fn ($n) => is_array($n) && empty($n[
 </head>
 <body>
 <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
-<div class="app-shell<?= $role === 'Patient' ? ' pt-portal' : '' ?>">
+<div class="app-shell doc-portal<?= $role === 'Patient' ? ' pt-portal' : '' ?>">
     <?php
     $isSettingsView = in_array($page, ['settings', 'profile'], true);
     $settingsFlow   = (string) ($_GET['flow'] ?? '');
@@ -202,17 +205,20 @@ $unread = count(array_filter($notes, static fn ($n) => is_array($n) && empty($n[
     $portalBackLabel = $role === 'Staff' ? 'Front Desk' : ($role . ' Portal');
     ?>
     <aside class="sidebar" id="app-sidebar">
-        <?= logo(true) ?>
+        <a class="doc-rail-logo" href="<?= e(url(['page' => 'dashboard'])) ?>" aria-label="West Metro Medical Center">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        </a>
         <?php if ($isSettingsView): ?>
-            <div style="padding:0 14px 12px;">
+            <div style="width:100%; padding:0 0 12px; margin-bottom:10px; border-bottom:1px solid rgba(255,255,255,0.1);">
                 <a href="<?= e(url(['page' => 'dashboard'])) ?>"
-                   style="display:inline-flex; align-items:center; gap:8px; width:100%; padding:9px 12px; border-radius:9px; background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.12); color:#e2e8f0; font-size:13px; font-weight:600; text-decoration:none; transition:background 0.15s;"
-                   onmouseover="this.style.background='rgba(255,255,255,0.14)'"
+                   title="Back to <?= e($portalBackLabel) ?>"
+                   style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; width:100%; padding:10px 6px; border-radius:14px; background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.14); color:#e2e8f0; font-size:11px; font-weight:600; line-height:1.2; text-align:center; text-decoration:none; transition:background 0.15s;"
+                   onmouseover="this.style.background='rgba(255,255,255,0.15)'"
                    onmouseout="this.style.background='rgba(255,255,255,0.08)'">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M19 12H5M12 19l-7-7 7-7"/>
                     </svg>
-                    <span>Back to <?= e($portalBackLabel) ?></span>
+                    <span>Back</span>
                 </a>
             </div>
             <div class="role-chip"><span>Account</span> Settings</div>
@@ -263,21 +269,13 @@ $unread = count(array_filter($notes, static fn ($n) => is_array($n) && empty($n[
             </div>
             <?php else: ?>
             <div class="mobile-brand"><?= logo() ?></div>
-            <?php if ($role === 'Doctor'): ?>
-            <form class="top-search" method="get" action="index.php">
-                <input type="hidden" name="page" value="patients">
-                <?= search_box('Search patient by name, birthdate, phone, or MRN...') ?>
-            </form>
-            <?php else: ?>
-            <div style="font-size:13px; color:var(--gray-500); font-weight:500;">
-                <?= e(APP_NAME) ?> · <span style="color:var(--teal-700);">Zamboanga City</span>
-            </div>
-            <?php endif; ?>
             <?php endif; ?>
             <div class="top-actions">
-                <?php if ($role === 'Patient'): ?>
-                    <a class="btn btn-primary pt-top-book" href="<?= e(url(['page' => 'book', 'step' => 1])) ?>">Book visit</a>
-                <?php endif; ?>
+                <div class="doc-brand-block">
+                    <strong>West Metro</strong>
+                    <span>Medical Center · ZC</span>
+                </div>
+                <div class="top-divider"></div>
                 <details class="notif">
                     <?php if ($role === 'Patient'): ?>
                     <summary class="btn btn-secondary pt-top-alerts" aria-label="Alerts">
@@ -407,13 +405,18 @@ $unread = count(array_filter($notes, static fn ($n) => is_array($n) && empty($n[
                 $headerInitials    = initials($headerDisplayName, 2);
                 ?>
                 <div class="account-menu-wrap" id="account-menu-wrap">
-                    <button type="button" class="account-avatar-btn" id="account-avatar-btn" aria-label="Account menu" aria-expanded="false" aria-haspopup="true">
-                        <?= e($headerInitials) ?>
-                        <span class="account-avatar-chevron">
-                            <svg width="11" height="11" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.6" d="M19 9l-7 7-7-7"></path>
-                            </svg>
-                        </span>
+                    <?php
+                        if ($role === 'Doctor') {
+                            $docNameParts = preg_split('/\s+/', trim(preg_replace('/^Dr\.?\s*/i', '', $headerDisplayName))) ?: [];
+                            $pillShortName = 'Dr. ' . ($docNameParts ? end($docNameParts) : $headerDisplayName);
+                        } else {
+                            $nameParts = preg_split('/\s+/', trim($headerDisplayName)) ?: [];
+                            $pillShortName = count($nameParts) >= 2 ? ($nameParts[0] . ' ' . end($nameParts)) : $headerDisplayName;
+                        }
+                    ?>
+                    <button type="button" class="doc-account-pill" id="account-avatar-btn" aria-label="Account menu, <?= e($pillShortName) ?>" aria-expanded="false" aria-haspopup="true">
+                        <span class="doc-account-pill-av"><?= e($headerInitials) ?></span>
+                        <span class="doc-account-pill-name"><?= e($pillShortName) ?></span>
                     </button>
                     <div class="account-dropdown-card" id="account-dropdown-card" role="menu">
                         <div class="account-dropdown-head">

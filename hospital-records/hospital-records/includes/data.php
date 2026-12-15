@@ -141,8 +141,11 @@ function details_for(string $role): array
     };
 }
 
-function current_user_name(string $role): string
+function current_user_name(string $role = ''): string
 {
+    if ($role === '') {
+        $role = (string) ($_SESSION['role'] ?? '');
+    }
     if (!empty($_SESSION['user_name']) && ($_SESSION['role'] ?? '') === $role) {
         return (string) $_SESSION['user_name'];
     }

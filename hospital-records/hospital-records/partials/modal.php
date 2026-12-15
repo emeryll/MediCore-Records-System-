@@ -1628,7 +1628,7 @@ $subtitle = match (true) {
 
             <?php elseif ($isBedMaint): ?>
                 <?php $targetBed = (string) ($_GET['bed_id'] ?? ''); ?>
-                <div class="panel" style="padding:12px 14px; background:var(--amber-bg); border:1px solid var(--amber-border); margin-bottom:14px; font-size:13px;">
+                <div class="panel" style="padding:12px 14px; background:var(--amber-bg); border:1px solid #fde68a; margin-bottom:14px; font-size:13px;">
                     Setting Bed <strong><code><?= e($targetBed) ?></code></strong> to <strong>Under Maintenance</strong>.
                 </div>
                 <?= field('Maintenance / Cleaning Reason *', 'reason', 'e.g. Terminal sanitation / Aircon repair', 'text', 'Terminal sanitation & bed turnover', ['required' => true]) ?>
@@ -1660,12 +1660,16 @@ $subtitle = match (true) {
                         <?= e(initials((string) $uName, 2)) ?>
                     </div>
                     <div style="flex:1; min-width:0;">
-                        <h3 style="margin:0 0 6px; font-size:18px; color:var(--navy-900);">
-                            <?= e($uName) ?>
-                            <?php if ($uRole === 'Patient'): ?><code style="font-size:13px;">MRN: <?= e(!empty($userRow['mrn']) ? format_mrn((string) $userRow['mrn']) : format_mrn((string) $uId)) ?></code><?php endif; ?>
-                        </h3>
-                        <span style="display:inline-block; padding:3px 10px; border-radius:999px; background:#fff; border:1px solid var(--teal-300); color:var(--teal-800); font-size:12px; font-weight:700; margin-right:6px;"><?= e($uRole) ?></span>
-                        <span style="display:inline-block; padding:3px 10px; border-radius:999px; background:<?= $tone[0] ?>; color:<?= $tone[1] ?>; font-size:12px; font-weight:700;"><?= e($tone[2]) ?></span>
+                        <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+                            <h3 style="margin:0; font-size:18px; color:var(--navy-900);"><?= e($uName) ?></h3>
+                            <?php if ($uRole === 'Patient'): ?>
+                                <code style="font-size:12px; font-weight:700; color:var(--teal-800); background:#fff; border:1px solid var(--teal-200); padding:2px 8px; border-radius:6px;"><?= e(!empty($userRow['mrn']) ? format_mrn((string) $userRow['mrn']) : format_mrn((string) $uId)) ?></code>
+                            <?php endif; ?>
+                        </div>
+                        <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
+                            <span style="display:inline-block; padding:3px 10px; border-radius:999px; background:#fff; border:1px solid var(--teal-300); color:var(--teal-800); font-size:12px; font-weight:700;"><?= e($uRole) ?></span>
+                            <span style="display:inline-block; padding:3px 10px; border-radius:999px; background:<?= $tone[0] ?>; color:<?= $tone[1] ?>; font-size:12px; font-weight:700;"><?= e($tone[2]) ?></span>
+                        </div>
                     </div>
                 </div>
 
@@ -1976,27 +1980,49 @@ $subtitle = match (true) {
 
             <?php elseif ($isApptDetail): ?>
                 <?php
-                $currSt     = $apptRow[3] ?? 'Scheduled';
+                $currSt     = (string) ($apptRow[3] ?? 'Scheduled');
                 $apptPtRec  = find_patient_record($state, (string) ($apptRow[1] ?? '')) ?: find_patient_record($state, (string) ($apptRow[8] ?? ''));
                 $apptPtName = $apptPtRec && !empty($apptPtRec[0]) ? (string) $apptPtRec[0] : (string) ($apptRow[1] ?? '—');
                 $apptPtMrn  = $apptPtRec ? patient_mrn_display($apptPtRec) : format_mrn($apptRow[8] ?? '');
                 $apptRegLbl = ($apptPtRec && is_provisional_patient($apptPtRec)) ? 'Provisional' : 'Registered';
+                $apptDoc    = trim((string) ($apptRow[5] ?? '')) ?: '—';
+                $apptDept   = trim((string) ($apptRow[6] ?? '')) ?: 'Outpatient';
+                $apptType   = trim((string) ($apptRow[2] ?? '')) ?: 'Consultation';
+                $apptDate   = trim((string) ($apptRow[7] ?? '')) ?: 'Today';
+                $apptTime   = trim((string) ($apptRow[0] ?? '')) ?: '09:00';
+                $apptDetailCard = static function (string $label, string $val): string {
+                    return '<div style="padding:12px 14px; background:#f8fafc; border:1px solid var(--gray-200); border-radius:8px;">'
+                        . '<span style="display:block; font-size:11px; text-transform:uppercase; letter-spacing:.4px; font-weight:700; color:var(--gray-500); margin-bottom:4px;">' . e($label) . '</span>'
+                        . '<strong style="font-size:14px; color:var(--navy-900); word-break:break-word;">' . e($val) . '</strong></div>';
+                };
                 ?>
-                <div class="panel" style="padding:16px; margin-bottom:14px; background:var(--gray-50); display:grid; gap:6px;">
-                    <p style="margin:0;">
-                        <strong>Patient:</strong> <?= e($apptPtName) ?>
-                        <?php if ($apptPtMrn !== ''): ?><code><?= e($apptPtMrn) ?></code><?php endif; ?>
-                        <?= badge($apptRegLbl, status_tone($apptRegLbl)) ?>
-                    </p>
-                    <p style="margin:0;">
-                        <strong>Doctor:</strong> <?= e($apptRow[5] ?? '—') ?> (<?= e($apptRow[6] ?? 'Outpatient') ?>)
-                    </p>
-                    <p style="margin:0;">
-                        <strong>Visit Type:</strong> <?= e($apptRow[2] ?? 'Consultation') ?> ·
-                        <strong>Scheduled:</strong> <?= e(($apptRow[7] ?? 'Today') . ' at ' . ($apptRow[0] ?? '09:00')) ?> ·
-                        <strong>Status:</strong> <?= badge($currSt, status_tone($currSt)) ?>
-                    </p>
+                <div style="display:flex; align-items:center; gap:16px; padding:16px 18px; background:var(--teal-50); border:1px solid var(--teal-200); border-radius:12px; margin-bottom:18px;">
+                    <div style="width:50px; height:50px; border-radius:50%; background:var(--teal-600); color:#fff; display:flex; align-items:center; justify-content:center; font-size:18px; font-weight:700; flex-shrink:0;">
+                        <?= e(initials($apptPtName, 2)) ?>
+                    </div>
+                    <div style="flex:1; min-width:0;">
+                        <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
+                            <h3 style="margin:0; font-size:17px; color:var(--navy-900);"><?= e($apptPtName) ?></h3>
+                            <?php if ($apptPtMrn !== ''): ?>
+                                <code style="font-size:12px; font-weight:700; color:var(--teal-800); background:#fff; border:1px solid var(--teal-200); padding:2px 8px; border-radius:6px;"><?= e($apptPtMrn) ?></code>
+                            <?php endif; ?>
+                        </div>
+                        <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
+                            <?= badge($apptRegLbl, status_tone($apptRegLbl)) ?>
+                            <?= badge($currSt, status_tone($currSt)) ?>
+                        </div>
+                    </div>
                 </div>
+
+                <strong style="display:block; font-size:12px; color:var(--navy-900); text-transform:uppercase; letter-spacing:.4px; margin-bottom:8px;">Visit Details</strong>
+                <div class="form-grid" style="gap:12px; margin-bottom:18px;">
+                    <?= $apptDetailCard('Attending Doctor', $apptDoc) ?>
+                    <?= $apptDetailCard('Department', $apptDept) ?>
+                    <?= $apptDetailCard('Visit Type', $apptType) ?>
+                    <?= $apptDetailCard('Scheduled Date & Time', $apptDate . ' · ' . $apptTime) ?>
+                </div>
+
+                <strong style="display:block; font-size:12px; color:var(--navy-900); text-transform:uppercase; letter-spacing:.4px; margin-bottom:8px; padding-top:14px; border-top:1px solid var(--gray-200);">Update Appointment</strong>
                 <div class="form-grid">
                     <?= field('Chief complaint / Notes', 'complaint', 'Reason for visit', 'text', $apptRow[4] ?? '') ?>
                     <?= select_field('Status', 'status', ['Scheduled', 'Checked-in', 'In consultation', 'Completed', 'No-show', 'Cancelled'], $currSt) ?>

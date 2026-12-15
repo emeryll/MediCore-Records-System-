@@ -294,20 +294,23 @@ $headerActions = button('Add account', ['icon' => 'plus', 'href' => url(['page' 
                                             ]) ?>
                                         <?php endif; ?>
 
-                                        <?php
-                                        $deactivateConfirm = ($uRoleLabel === 'Admin')
-                                            ? 'Are you sure you want to deactivate this Administrator account for turnover? All records managed by this administrator will be preserved and moved to the Archive.'
-                                            : 'Are you sure you want to ' . ($uStatus === 'Active' ? 'deactivate' : 'reactivate') . ' this account?';
-                                        ?>
-                                        <?php if ($isSelfAccount && $uRoleLabel === 'Admin'): ?>
-                                            <span style="font-size:11px; color:var(--gray-500); font-style:italic;" title="Under conflict-of-interest rules, an administrator cannot deactivate or change roles on their own account. Another admin must do this.">Own account (Protected)</span>
-                                        <?php else: ?>
-                                            <?= post_button('', 'toggle_user', ['user_id' => $uId, 'email' => $u[1], 'role' => $uRoleLabel], [
-                                                'plain'       => true,
-                                                'class'       => $uStatus === 'Active' ? 'danger-link' : 'text-link',
-                                                'html'        => $uStatus === 'Active' ? ($uRoleLabel === 'Admin' ? 'Deactivate (Turnover)' : 'Deactivate') : 'Reactivate',
-                                                'confirm_msg' => $deactivateConfirm,
-                                            ]) ?>
+                                        <?php if ($uStatus !== 'Pending'): ?>
+                                            <?php
+                                            $willDeactivate = ($uStatus === 'Active');
+                                            $deactivateConfirm = ($uRoleLabel === 'Admin' && $uStatus === 'Active')
+                                                ? 'Are you sure you want to deactivate this Administrator account for turnover? All records managed by this administrator will be preserved and moved to the Archive.'
+                                                : 'Are you sure you want to ' . ($willDeactivate ? 'deactivate' : 'reactivate') . ' this account?';
+                                            ?>
+                                            <?php if ($isSelfAccount && $uRoleLabel === 'Admin'): ?>
+                                                <span style="font-size:11px; color:var(--gray-500); font-style:italic;" title="Under conflict-of-interest rules, an administrator cannot deactivate or change roles on their own account. Another admin must do this.">Own account (Protected)</span>
+                                            <?php else: ?>
+                                                <?= post_button('', 'toggle_user', ['user_id' => $uId, 'email' => $u[1], 'role' => $uRoleLabel], [
+                                                    'plain'       => true,
+                                                    'class'       => $willDeactivate ? 'danger-link' : 'text-link',
+                                                    'html'        => $willDeactivate ? ($uRoleLabel === 'Admin' ? 'Deactivate (Turnover)' : 'Deactivate') : 'Reactivate',
+                                                    'confirm_msg' => $deactivateConfirm,
+                                                ]) ?>
+                                            <?php endif; ?>
                                         <?php endif; ?>
                                     </div>
                                     <?php endif; ?>

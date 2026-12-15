@@ -17,7 +17,15 @@ foreach ($allPayments as $py) {
     $totalRev += parse_money($py['amount_paid'] ?? 0);
 }
 
+$downloadUrl = url([
+    'action' => 'download_admin_report',
+    'rtab'   => $reportTab,
+    'q'      => $q !== '' ? $q : null,
+    'from'   => $from !== '' ? $from : null,
+    'to'     => $to !== '' ? $to : null,
+]);
 $actions = '<div class="button-pair">'
+    . '<a class="btn btn-secondary" href="' . e($downloadUrl) . '">' . icon('download', 17) . '<span>Download CSV</span></a>'
     . '<button type="button" class="btn btn-primary" onclick="window.print()">' . icon('printer', 17) . '<span>Print Report</span></button>'
     . '</div>';
 ?>

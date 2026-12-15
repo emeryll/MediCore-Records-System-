@@ -181,7 +181,8 @@ function send_password_reset_email(string $recipientEmail, string $recipientName
         $mail->AltBody = "Hello $recipientName,\n\nYour West Metro Medical Center verification code is: $code\n\nThis code expires in 15 minutes and is single-use.";
 
         return $mail->send();
-    } catch (Exception) {
+    } catch (Exception $e) {
+        $error = $mail->ErrorInfo ?: $e->getMessage();
         return false;
     }
 }
@@ -189,11 +190,12 @@ function send_password_reset_email(string $recipientEmail, string $recipientName
 /**
  * Send email verification code using PHPMailer to verify email ownership.
  */
-function send_email_verification_code(string $recipientEmail, string $recipientName, string $code, bool $isNew = true): bool
+function send_email_verification_code(string $recipientEmail, string $recipientName, string $code, bool $isNew = true, ?string &$error = null): bool
 {
     $cfg = get_mail_config();
 
     if (empty($cfg['smtp_user']) || empty($cfg['smtp_pass']) || str_contains($cfg['smtp_user'], 'YOUR_GMAIL_ADDRESS')) {
+        $error = 'SMTP credentials are not configured in .env or config/mail.php.';
         return false;
     }
 
@@ -236,7 +238,8 @@ function send_email_verification_code(string $recipientEmail, string $recipientN
         $mail->AltBody = "Hello $recipientName,\n\nYour West Metro Medical Center email verification code is: $code\n\nUse this code to verify your email. It expires in 15 minutes and is single-use.";
 
         return $mail->send();
-    } catch (Exception) {
+    } catch (Exception $e) {
+        $error = $mail->ErrorInfo ?: $e->getMessage();
         return false;
     }
 }

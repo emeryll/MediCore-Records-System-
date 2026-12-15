@@ -45,7 +45,9 @@ foreach ($dayPayments as $py) {
     $grandTotal += $amt;
 }
 
+$downloadUrl = url(['action' => 'download_daily_report', 'date' => $selDate]);
 $actions = '<div class="button-pair">'
+    . '<a class="btn btn-secondary" href="' . e($downloadUrl) . '">' . icon('download', 17) . '<span>Download CSV</span></a>'
     . '<button type="button" class="btn btn-primary" onclick="window.print()">' . icon('printer', 17) . '<span>Print End-of-Day Report</span></button>'
     . '</div>';
 ?>

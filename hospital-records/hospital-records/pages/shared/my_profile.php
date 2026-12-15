@@ -79,7 +79,6 @@ $updateFlow   = (string) ($_GET['flow'] ?? '');
 $pendingPhone = (string) ($_SESSION['pending_profile_phone'] ?? '');
 $pendingPhoneOtp = (string) ($_SESSION['pending_profile_phone_otp'] ?? '');
 $pendingEmail = (string) ($_SESSION['pending_profile_email'] ?? '');
-$pendingEmailOtp = (string) ($_SESSION['pending_profile_email_otp'] ?? '');
 $pendingLinkPatient = $_SESSION['pending_link_patient'] ?? null;
 $linkedRecords = function_exists('db_get_account_linked_patients') ? db_get_account_linked_patients($currentUid) : [];
 $settingsTab = ((string) ($_GET['tab'] ?? 'profile') === 'security' || in_array($updateFlow, ['verify_phone', 'verify_email'], true)) ? 'security' : 'profile';
@@ -453,7 +452,7 @@ $settingsTab = ((string) ($_GET['tab'] ?? 'profile') === 'security' || in_array(
             <label class="field" style="margin-bottom:16px; display:block;">
                 <span class="field-label">Enter 6-Digit Verification Code <span class="req-star" style="color:#dc2626; font-weight:700;">*</span></span>
                 <span class="input-wrap">
-                    <input type="text" name="email_otp_code" placeholder="123456" maxlength="6" required value="<?= e($pendingEmailOtp) ?>" style="letter-spacing:6px; font-weight:700; font-size:20px; text-align:center;" oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 6);" autofocus>
+                    <input type="text" name="email_otp_code" placeholder="000000" maxlength="6" autocomplete="one-time-code" required style="letter-spacing:6px; font-weight:700; font-size:20px; text-align:center;" oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 6);" autofocus>
                 </span>
                 <small class="field-hint">Enter the 6-digit code sent to <?= e($pendingEmail) ?>.</small>
             </label>

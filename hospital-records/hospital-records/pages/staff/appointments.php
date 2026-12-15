@@ -190,24 +190,28 @@ $toolbar = toolbar_open('appointments', ['view' => 'List', 'cat' => $cat])
             </div>
         </td>
         <td><?= badge($r[3], status_tone($r[3])) ?></td>
-        <td style="white-space:normal; min-width:200px;">
+        <td style="white-space:nowrap;">
+            <?php
+                $canCheckIn    = in_array($r[3], ['Scheduled', 'Confirmed', 'Upcoming', 'Waiting'], true);
+                $completeUrl   = url(['page' => 'appointments', 'view' => 'List', 'modal' => 'Complete registration', 'patient' => $r[1], 'checkin_appt' => $idx]);
+                $rescheduleUrl = url(['page' => 'book', 'step' => 2, 'reschedule' => $idx]);
+                $detailsUrl    = url(['page' => 'appointments', 'view' => 'List', 'cat' => $cat === 'All' ? null : $cat, 'modal' => 'Appointment details', 'appt' => $idx]);
+            ?>
             <div class="appt-action-cell">
-                <?php if (in_array($r[3], ['Scheduled', 'Confirmed', 'Upcoming', 'Waiting'], true)): ?>
-                    <?php if ($isProv): ?>
-                        <a class="btn btn-primary btn-sm btn-appt-action" href="<?= e(url(['page' => 'appointments', 'view' => 'List', 'modal' => 'Complete registration', 'patient' => $r[1], 'checkin_appt' => $idx])) ?>" title="Complete registration and check in">
-                            <?= icon('check', 13) ?>
-                            <span>Complete Reg &amp; Check In</span>
-                        </a>
-                    <?php else: ?>
-                        <?= post_button('Check In', 'checkin_appointment', ['idx' => (string) $idx], ['variant' => 'primary', 'class' => 'btn-sm btn-appt-action', 'icon' => 'check']) ?>
-                    <?php endif; ?>
-                    <a class="btn btn-secondary btn-sm btn-appt-action" href="<?= e(url(['page' => 'book', 'step' => 2, 'reschedule' => $idx])) ?>" title="Reschedule appointment">
-                        <span>Reschedule</span>
-                    </a>
-                <?php endif; ?>
-                <a class="btn btn-secondary btn-sm btn-appt-action" href="<?= e(url(['page' => 'appointments', 'view' => 'List', 'cat' => $cat === 'All' ? null : $cat, 'modal' => 'Appointment details', 'appt' => $idx])) ?>" title="View appointment details">
-                    <span>Details</span>
-                </a>
+                <button type="button"
+                        class="btn btn-secondary btn-sm btn-appt-action staff-opt-trigger"
+                        data-idx="<?= e((string) $idx) ?>"
+                        data-patient="<?= e($ptDisplayName) ?>"
+                        data-can-checkin="<?= $canCheckIn ? '1' : '0' ?>"
+                        data-is-prov="<?= $isProv ? '1' : '0' ?>"
+                        data-complete-href="<?= e($completeUrl) ?>"
+                        data-reschedule-href="<?= e($rescheduleUrl) ?>"
+                        data-details-href="<?= e($detailsUrl) ?>"
+                        aria-haspopup="menu"
+                        aria-expanded="false">
+                    <span>Options</span>
+                    <?= icon('down', 14) ?>
+                </button>
             </div>
         </td>
     </tr>
@@ -217,5 +221,126 @@ $toolbar = toolbar_open('appointments', ['view' => 'List', 'cat' => $cat])
 <?php if (!$paged['rows']): ?>
     <?= filtered_empty('No appointments match this filter.') ?>
 <?php endif; ?>
+
+<!-- Floating Options Menu for Staff Appointments (avoids .table-scroll clipping) -->
+<div id="staff-appt-opt-menu" class="staff-opt-menu" role="menu" style="display:none; position:fixed; z-index:220; min-width:210px; background:#ffffff; border:1px solid var(--gray-200); border-radius:12px; box-shadow:0 16px 32px -8px rgba(15,23,42,0.18), 0 4px 10px -2px rgba(15,23,42,0.08); padding:6px;">
+    <a id="staff-opt-complete" class="staff-opt-item staff-opt-primary" role="menuitem" href="#" style="display:none;">
+        <span>Complete Reg &amp; Check In</span>
+    </a>
+    <form id="staff-opt-checkin-form" method="post" action="index.php" style="margin:0; display:none;" data-confirm="Check in this patient for their appointment?" data-confirm-title="Check In Patient" data-confirm-btn="Check In">
+        <?= csrf_field() ?>
+        <input type="hidden" name="action" value="checkin_appointment">
+        <input type="hidden" name="return" value="<?= e(url($_GET)) ?>">
+        <input type="hidden" name="idx" id="staff-opt-checkin-idx" value="">
+        <button type="submit" class="staff-opt-item staff-opt-primary" role="menuitem">Check In</button>
+    </form>
+    <a id="staff-opt-reschedule" class="staff-opt-item" role="menuitem" href="#" style="display:none;">
+        <span>Reschedule</span>
+    </a>
+    <a id="staff-opt-details" class="staff-opt-item" role="menuitem" href="#">
+        <span>Details</span>
+    </a>
+</div>
+
+<style>
+.staff-opt-item {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    padding: 9px 12px;
+    border: 0;
+    background: transparent;
+    border-radius: 8px;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--navy-900);
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background 0.12s ease;
+}
+.staff-opt-item:hover { background: var(--gray-100); }
+.staff-opt-item.staff-opt-primary { color: var(--teal-800); }
+.staff-opt-item.staff-opt-primary:hover { background: var(--teal-50); }
+</style>
+
+<script>
+(function () {
+    var menu           = document.getElementById('staff-appt-opt-menu');
+    var completeLink   = document.getElementById('staff-opt-complete');
+    var checkinForm    = document.getElementById('staff-opt-checkin-form');
+    var checkinIdx     = document.getElementById('staff-opt-checkin-idx');
+    var rescheduleLink = document.getElementById('staff-opt-reschedule');
+    var detailsLink    = document.getElementById('staff-opt-details');
+    if (!menu) return;
+
+    var activeTrigger = null;
+
+    function closeMenu() {
+        menu.style.display = 'none';
+        if (activeTrigger) {
+            activeTrigger.setAttribute('aria-expanded', 'false');
+            activeTrigger = null;
+        }
+    }
+
+    document.querySelectorAll('.staff-opt-trigger').forEach(function (btn) {
+        btn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            if (activeTrigger === btn && menu.style.display !== 'none') {
+                closeMenu();
+                return;
+            }
+            closeMenu();
+            activeTrigger = btn;
+            btn.setAttribute('aria-expanded', 'true');
+
+            var idx        = btn.getAttribute('data-idx') || '';
+            var patient    = btn.getAttribute('data-patient') || 'this patient';
+            var canCheckIn = btn.getAttribute('data-can-checkin') === '1';
+            var isProv     = btn.getAttribute('data-is-prov') === '1';
+
+            completeLink.style.display   = (canCheckIn && isProv) ? 'flex' : 'none';
+            completeLink.href            = btn.getAttribute('data-complete-href') || '#';
+
+            checkinForm.style.display    = (canCheckIn && !isProv) ? 'block' : 'none';
+            checkinIdx.value             = idx;
+            checkinForm.setAttribute('data-confirm', 'Check in ' + patient + ' for this appointment?');
+
+            rescheduleLink.style.display = canCheckIn ? 'flex' : 'none';
+            rescheduleLink.href          = btn.getAttribute('data-reschedule-href') || '#';
+
+            detailsLink.href             = btn.getAttribute('data-details-href') || '#';
+
+            menu.style.display = 'block';
+            var rect  = btn.getBoundingClientRect();
+            var menuW = menu.offsetWidth || 210;
+            var menuH = menu.offsetHeight || 130;
+            var left  = Math.max(12, Math.min(window.innerWidth - menuW - 12, rect.right - menuW));
+            var top   = (rect.bottom + 6 + menuH > window.innerHeight) ? (rect.top - menuH - 6) : (rect.bottom + 6);
+            menu.style.left = left + 'px';
+            menu.style.top  = top + 'px';
+        });
+    });
+
+    menu.addEventListener('click', function (e) {
+        if (e.target.closest('button[type="submit"]') || e.target.closest('a')) {
+            closeMenu();
+        }
+    });
+
+    document.addEventListener('click', function (e) {
+        if (!menu.contains(e.target) && !e.target.closest('.staff-opt-trigger')) {
+            closeMenu();
+        }
+    });
+    window.addEventListener('scroll', closeMenu, true);
+    window.addEventListener('resize', closeMenu);
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') closeMenu();
+    });
+})();
+</script>
 
 <?php endif; ?>

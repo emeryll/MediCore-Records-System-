@@ -29,30 +29,32 @@
 
     <div id="global-confirm-modal" class="modal-backdrop" style="display:none; z-index:300;" role="dialog" aria-modal="true" aria-labelledby="global-confirm-title" aria-describedby="global-confirm-msg">
         <div class="modal-dismiss" data-confirm-close></div>
-        <div class="modal" style="width:min(100%, 440px);">
-            <div class="modal-head">
-                <div>
-                    <h2 id="global-confirm-title">Confirm Action</h2>
-                    <p>Please confirm before proceeding</p>
+        <div class="modal" style="width:min(100%, 440px); border-radius:16px; overflow:hidden; box-shadow:0 24px 48px -12px rgba(15, 23, 42, 0.28);">
+            <div style="padding:24px 24px 20px; display:flex; align-items:flex-start; gap:16px; position:relative;">
+                <div id="global-confirm-icon" style="width:44px; height:44px; border-radius:12px; display:flex; align-items:center; justify-content:center; flex:0 0 44px; background:var(--teal-50); color:var(--teal-700);">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>
                 </div>
-                <button type="button" class="icon-btn" data-confirm-close aria-label="Close" style="background:transparent; border:none; cursor:pointer; font-size:20px; line-height:1; color:var(--gray-500); padding:4px 8px;">&times;</button>
+                <div style="flex:1; min-width:0; padding-right:24px;">
+                    <h2 id="global-confirm-title" style="margin:0; font-size:17px; font-weight:800; color:var(--navy-900); line-height:1.3;">Confirm Action</h2>
+                    <p id="global-confirm-msg" style="margin:8px 0 0; font-size:13.5px; line-height:1.55; color:var(--gray-600);"></p>
+                </div>
+                <button type="button" data-confirm-close aria-label="Close" style="position:absolute; top:16px; right:16px; width:30px; height:30px; border-radius:8px; border:0; background:transparent; color:var(--gray-500); font-size:20px; line-height:1; cursor:pointer; display:inline-flex; align-items:center; justify-content:center;">&times;</button>
             </div>
-            <div class="modal-body">
-                <p id="global-confirm-msg" style="margin:0; font-size:14px; line-height:1.55; color:var(--navy-900);"></p>
-            </div>
-            <div class="modal-actions">
-                <button type="button" class="btn btn-secondary" data-confirm-close>Cancel</button>
-                <button type="button" id="global-confirm-ok" class="btn btn-primary">Confirm</button>
+            <div class="modal-actions" style="padding:14px 24px; background:var(--gray-50); border-top:1px solid var(--gray-200); display:flex; justify-content:flex-end; gap:10px;">
+                <button type="button" class="btn btn-secondary" data-confirm-close style="min-width:92px;">Cancel</button>
+                <button type="button" id="global-confirm-ok" class="btn btn-primary" style="min-width:116px;">Confirm</button>
             </div>
         </div>
     </div>
 
-    <?php if (!empty($toast)): ?>
-        <div class="toast" role="status">
-            <span><?= icon('shield', 17) ?></span>
+    <?php if (!empty($toast)):
+        $isErrToast = (bool) preg_match('/\b(already registered|already exists|failed|cannot|invalid|error|blocked|unable|not found|denied|please enter|required|expired)\b/i', (string) $toast);
+    ?>
+        <div class="toast<?= $isErrToast ? ' toast-error' : '' ?>" role="<?= $isErrToast ? 'alert' : 'status' ?>"<?= $isErrToast ? ' style="border-left:4px solid #dc2626; background:#fef2f2; color:#991b1b;"' : '' ?>>
+            <span<?= $isErrToast ? ' style="background:#fee2e2; color:#dc2626;"' : '' ?>><?= icon($isErrToast ? 'alert' : 'shield', 17) ?></span>
             <div>
-                <strong>Action completed</strong>
-                <p><?= e($toast) ?></p>
+                <strong<?= $isErrToast ? ' style="color:#991b1b;"' : '' ?>><?= $isErrToast ? 'Action failed' : 'Action completed' ?></strong>
+                <p<?= $isErrToast ? ' style="color:#7f1d1d;"' : '' ?>><?= e($toast) ?></p>
             </div>
         </div>
     <?php endif; ?>
@@ -96,12 +98,15 @@
     var modal   = document.getElementById('global-confirm-modal');
     var titleEl = document.getElementById('global-confirm-title');
     var msgEl   = document.getElementById('global-confirm-msg');
+    var iconEl  = document.getElementById('global-confirm-icon');
     var okBtn   = document.getElementById('global-confirm-ok');
     if (!modal || !titleEl || !msgEl || !okBtn) return;
 
     var pendingForm = null;
     var pendingSubmitter = null;
-    var dangerPattern = /\b(delete|remove|disable|deactivate|unlink|cancel|revoke|archive|discharge|clear|reset)\b/i;
+    var dangerPattern = /\b(delete|remove|disable|deactivate|unlink|cancel|revoke|archive|discharge|clear|reset|no-show)\b/i;
+    var warnSvg = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/><path d="M12 9v4M12 17h.01"/></svg>';
+    var infoSvg = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.5 3.2 8 7.5 9.5 4.3-1.5 7.5-5 7.5-9.5V6z"/><path d="m9 12 2.2 2.2L15.5 10"/></svg>';
 
     function closeModal() {
         modal.style.display = 'none';
@@ -124,10 +129,15 @@
             || dangerPattern.test(btnLabel)
             || dangerPattern.test(msg);
 
-        titleEl.textContent = customTitle || (isDanger ? 'Confirm Action' : 'Confirm Action');
+        titleEl.textContent = customTitle || 'Confirm Action';
         msgEl.textContent = msg;
         okBtn.textContent = btnLabel;
         okBtn.className = 'btn ' + (isDanger ? 'btn-danger' : 'btn-primary');
+        if (iconEl) {
+            iconEl.innerHTML = isDanger ? warnSvg : infoSvg;
+            iconEl.style.background = isDanger ? '#fee2e2' : 'var(--teal-50)';
+            iconEl.style.color = isDanger ? '#dc2626' : 'var(--teal-700)';
+        }
 
         modal.style.display = 'grid';
         okBtn.focus();

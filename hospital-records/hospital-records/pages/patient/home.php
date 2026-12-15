@@ -92,7 +92,8 @@ if ($nextAppt) {
 ?>
 
 <div class="pt-home-wrap">
-    <h1 class="pt-welcome-title">Good day, <?= e($firstName) ?></h1>
+    <div class="doc-eyebrow" style="margin-bottom:6px;"><?= e(strtoupper(date('l · j F Y'))) ?></div>
+    <h1 class="pt-welcome-title"><span>Good day,</span> <?= e($firstName) ?>.</h1>
 
     <?php if (!empty($unlinkedPatients)): ?>
         <?php foreach ($unlinkedPatients as $unlinked): ?>

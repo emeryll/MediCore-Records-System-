@@ -236,10 +236,13 @@ function toolbar_close(): string
     return '</form>';
 }
 
-/** "Apply" button for toolbars. */
+/** "Apply" / "Search" button for toolbars. */
 function filter_button(string $label = 'Apply'): string
 {
-    return '<button class="btn btn-secondary" type="submit"><span>' . e($label) . '</span></button>';
+    $isSearch = stripos($label, 'search') !== false || stripos($label, 'find') !== false;
+    $variant  = $isSearch ? 'btn-primary' : 'btn-secondary';
+    $ico      = $isSearch ? icon('search', 15) : '';
+    return '<button class="btn ' . $variant . '" type="submit">' . $ico . '<span>' . e($label) . '</span></button>';
 }
 
 function table_open(array $headers, string $toolbar = ''): string

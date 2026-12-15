@@ -154,20 +154,27 @@ $toolbar = toolbar_open('my-appointments', ['view' => 'List', 'cat' => $cat])
         <td><span class="complaint-text"><?= e($r[4]) ?></span></td>
         <td><?= badge($r[3], status_tone($r[3])) ?></td>
         <td>
-            <div class="row-actions" style="flex-wrap:wrap; gap:6px;">
+            <div class="row-actions" style="justify-content:flex-end;">
                 <?php if ($r[3] === 'Completed'): ?>
                     <a class="text-link" href="<?= e(url(['page' => 'my-appointments', 'detail' => 'history', 'patient' => $r[1]])) ?>">View record <?= icon('arrow', 14) ?></a>
-                <?php elseif (in_array($r[3], ['In consultation', 'In progress'], true)): ?>
-                    <?= button('Continue Consultation', ['href' => url(['page' => 'my-appointments', 'detail' => 'new-record', 'patient' => $r[1]])]) ?>
-                <?php elseif ($isProv): ?>
-                    <span class="muted" style="font-size:11px;">Needs Front Desk Registration at Check-In</span>
-                <?php else: ?>
-                    <?= post_button('Start Consultation', 'start_consultation', ['patient' => $r[1], 'idx' => (string) $idx]) ?>
-                <?php endif; ?>
-
-                <?php if (!in_array($r[3], ['Completed', 'Cancelled', 'No-show'], true)): ?>
-                    <?= post_button('No-show', 'update_appt_status', ['idx' => (string) $idx, 'status' => 'No-show'], ['variant' => 'secondary']) ?>
-                    <?= post_button('Cancel', 'update_appt_status', ['idx' => (string) $idx, 'status' => 'Cancelled'], ['variant' => 'secondary', 'class' => 'btn-cancel']) ?>
+                <?php elseif (in_array($r[3], ['Cancelled', 'No-show'], true)): ?>
+                    <span class="muted" style="font-size:12px;">—</span>
+                <?php else:
+                    $isInConsult = in_array($r[3], ['In consultation', 'In progress'], true);
+                    $consultHref = url(['page' => 'my-appointments', 'detail' => 'new-record', 'patient' => $r[1]]);
+                ?>
+                    <button type="button"
+                            class="btn btn-secondary btn-sm doc-opt-trigger"
+                            aria-haspopup="menu"
+                            aria-expanded="false"
+                            data-idx="<?= e((string) $idx) ?>"
+                            data-patient="<?= e((string) $r[1]) ?>"
+                            data-in-consult="<?= $isInConsult ? '1' : '0' ?>"
+                            data-is-prov="<?= $isProv ? '1' : '0' ?>"
+                            data-consult-href="<?= e($consultHref) ?>">
+                        <span>Options</span>
+                        <?= icon('down', 14) ?>
+                    </button>
                 <?php endif; ?>
             </div>
         </td>
@@ -178,5 +185,149 @@ $toolbar = toolbar_open('my-appointments', ['view' => 'List', 'cat' => $cat])
 <?php if (!$paged['rows']): ?>
     <?= filtered_empty('No appointments match this filter.') ?>
 <?php endif; ?>
+
+<!-- Floating Options Menu for Doctor Appointments (avoids .table-scroll clipping) -->
+<div id="doc-appt-opt-menu" class="doc-opt-menu" role="menu" style="display:none; position:fixed; z-index:220; min-width:210px; background:#ffffff; border:1px solid var(--gray-200); border-radius:12px; box-shadow:0 16px 32px -8px rgba(15,23,42,0.18), 0 4px 10px -2px rgba(15,23,42,0.08); padding:6px;">
+    <a id="doc-opt-continue" class="doc-opt-item" role="menuitem" href="#" style="display:none;">
+        <span>Continue Consultation</span>
+    </a>
+    <div id="doc-opt-prov-note" style="display:none; padding:8px 12px; font-size:11.5px; color:var(--gray-500); border-bottom:1px solid var(--gray-100); margin-bottom:4px;">
+        Needs Front Desk Registration at Check-In
+    </div>
+    <form id="doc-opt-start-form" method="post" action="index.php" style="margin:0; display:none;" data-confirm="Start consultation with this patient?" data-confirm-title="Start Consultation" data-confirm-btn="Start Consultation">
+        <?= csrf_field() ?>
+        <input type="hidden" name="action" value="start_consultation">
+        <input type="hidden" name="return" value="<?= e(url($_GET)) ?>">
+        <input type="hidden" name="patient" id="doc-opt-start-patient" value="">
+        <input type="hidden" name="idx" id="doc-opt-start-idx" value="">
+        <button type="submit" class="doc-opt-item doc-opt-primary" role="menuitem">Start Consultation</button>
+    </form>
+    <form id="doc-opt-noshow-form" method="post" action="index.php" style="margin:0;" data-confirm="Mark this appointment as No-show?" data-confirm-title="Mark as No-show" data-confirm-btn="Mark No-show" data-confirm-danger="1">
+        <?= csrf_field() ?>
+        <input type="hidden" name="action" value="update_appt_status">
+        <input type="hidden" name="return" value="<?= e(url($_GET)) ?>">
+        <input type="hidden" name="idx" id="doc-opt-noshow-idx" value="">
+        <input type="hidden" name="status" value="No-show">
+        <button type="submit" class="doc-opt-item" role="menuitem">No-show</button>
+    </form>
+    <form id="doc-opt-cancel-form" method="post" action="index.php" style="margin:0;" data-confirm="Are you sure you want to cancel this appointment?" data-confirm-title="Cancel Appointment" data-confirm-btn="Cancel Appointment" data-confirm-danger="1">
+        <?= csrf_field() ?>
+        <input type="hidden" name="action" value="update_appt_status">
+        <input type="hidden" name="return" value="<?= e(url($_GET)) ?>">
+        <input type="hidden" name="idx" id="doc-opt-cancel-idx" value="">
+        <input type="hidden" name="status" value="Cancelled">
+        <button type="submit" class="doc-opt-item doc-opt-danger" role="menuitem">Cancel</button>
+    </form>
+</div>
+
+<style>
+.doc-opt-item {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    padding: 9px 12px;
+    border: 0;
+    background: transparent;
+    border-radius: 8px;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--navy-900);
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background 0.12s ease;
+}
+.doc-opt-item:hover { background: var(--gray-100); }
+.doc-opt-item.doc-opt-primary { color: var(--teal-800); }
+.doc-opt-item.doc-opt-primary:hover { background: var(--teal-50); }
+.doc-opt-item.doc-opt-danger { color: var(--red, #dc2626); }
+.doc-opt-item.doc-opt-danger:hover { background: #fef2f2; }
+</style>
+
+<script>
+(function () {
+    var menu         = document.getElementById('doc-appt-opt-menu');
+    var continueLink = document.getElementById('doc-opt-continue');
+    var provNote     = document.getElementById('doc-opt-prov-note');
+    var startForm    = document.getElementById('doc-opt-start-form');
+    var startPatient = document.getElementById('doc-opt-start-patient');
+    var startIdx     = document.getElementById('doc-opt-start-idx');
+    var noshowForm   = document.getElementById('doc-opt-noshow-form');
+    var noshowIdx    = document.getElementById('doc-opt-noshow-idx');
+    var cancelForm   = document.getElementById('doc-opt-cancel-form');
+    var cancelIdx    = document.getElementById('doc-opt-cancel-idx');
+    if (!menu) return;
+
+    var activeTrigger = null;
+
+    function closeMenu() {
+        menu.style.display = 'none';
+        if (activeTrigger) {
+            activeTrigger.setAttribute('aria-expanded', 'false');
+            activeTrigger = null;
+        }
+    }
+
+    document.querySelectorAll('.doc-opt-trigger').forEach(function (btn) {
+        btn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            if (activeTrigger === btn && menu.style.display !== 'none') {
+                closeMenu();
+                return;
+            }
+            closeMenu();
+            activeTrigger = btn;
+            btn.setAttribute('aria-expanded', 'true');
+
+            var idx        = btn.getAttribute('data-idx') || '';
+            var patient    = btn.getAttribute('data-patient') || 'this patient';
+            var inConsult  = btn.getAttribute('data-in-consult') === '1';
+            var isProv     = btn.getAttribute('data-is-prov') === '1';
+            var consultUrl = btn.getAttribute('data-consult-href') || '#';
+
+            continueLink.style.display = inConsult ? 'flex' : 'none';
+            continueLink.href = consultUrl;
+
+            provNote.style.display = (!inConsult && isProv) ? 'block' : 'none';
+
+            startForm.style.display = (!inConsult && !isProv) ? 'block' : 'none';
+            startPatient.value = patient;
+            startIdx.value = idx;
+            startForm.setAttribute('data-confirm', 'Start consultation with ' + patient + '?');
+
+            noshowIdx.value = idx;
+            noshowForm.setAttribute('data-confirm', 'Mark ' + patient + ' as No-show for this appointment?');
+
+            cancelIdx.value = idx;
+            cancelForm.setAttribute('data-confirm', 'Are you sure you want to cancel the appointment for ' + patient + '?');
+
+            menu.style.display = 'block';
+            var rect = btn.getBoundingClientRect();
+            var menuW = menu.offsetWidth || 210;
+            var menuH = menu.offsetHeight || 130;
+            var left = Math.max(12, Math.min(window.innerWidth - menuW - 12, rect.right - menuW));
+            var top  = (rect.bottom + 6 + menuH > window.innerHeight) ? (rect.top - menuH - 6) : (rect.bottom + 6);
+            menu.style.left = left + 'px';
+            menu.style.top  = Math.max(12, top) + 'px';
+        });
+    });
+
+    menu.addEventListener('submit', function () {
+        closeMenu();
+    });
+
+    document.addEventListener('click', function (e) {
+        if (menu.style.display !== 'none' && !menu.contains(e.target)) {
+            closeMenu();
+        }
+    });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') closeMenu();
+    });
+    window.addEventListener('scroll', closeMenu, true);
+    window.addEventListener('resize', closeMenu);
+})();
+</script>
 
 <?php endif; ?>
