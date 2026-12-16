@@ -201,7 +201,8 @@ $subtitle = match (true) {
                 if ($isCompleteReg || ($isPatient && $modal === 'Edit patient')) {
                     $excludeOrigForDup = trim((string) ($patientRow[0] ?? ''));
                 }
-                foreach (patients_data() as $ptDup) {
+                $bookAfterParam = !empty($_GET['book_after']) ? '1' : null;
+                foreach (($state['patients'] ?? []) as $ptDup) {
                     $ptDupName = trim((string) ($ptDup[0] ?? ''));
                     if ($excludeOrigForDup !== '' && strcasecmp($ptDupName, $excludeOrigForDup) === 0) {
                         continue;
@@ -210,24 +211,37 @@ $subtitle = match (true) {
                     $ptDupBdateYmd = ($ptDupBdateRaw !== '' && $ptDupBdateRaw !== '—' && strtotime($ptDupBdateRaw) !== false)
                         ? date('Y-m-d', strtotime($ptDupBdateRaw))
                         : '';
+                    $ptDupBdateLbl = $ptDupBdateYmd !== '' ? date('M d, Y', strtotime($ptDupBdateYmd)) : ($ptDupBdateRaw ?: '—');
+                    $ptDupIsProv   = is_provisional_patient($ptDup);
+                    $ptDupMrn      = patient_mrn_display($ptDup);
+                    $ptDupPhone    = trim((string) ($ptDup[2] ?? ($ptDup['phone'] ?? '')));
+                    $ptDupSex      = trim((string) ($ptDup[5] ?? ($ptDup['sex'] ?? '')));
                     $existingPatientsForDupCheck[] = [
-                        'full'   => preg_replace('/\s+/', ' ', strtolower($ptDupName)),
-                        'first'  => preg_replace('/\s+/', ' ', strtolower(trim((string) ($ptDup['first_name'] ?? '')))),
-                        'middle' => preg_replace('/\s+/', ' ', strtolower(trim((string) ($ptDup['middle_name'] ?? '')))),
-                        'last'   => preg_replace('/\s+/', ' ', strtolower(trim((string) ($ptDup['last_name'] ?? '')))),
-                        'dob'    => $ptDupBdateYmd,
+                        'name'           => $ptDupName,
+                        'full'           => preg_replace('/\s+/', ' ', strtolower($ptDupName)),
+                        'first'          => preg_replace('/\s+/', ' ', strtolower(trim((string) ($ptDup['first_name'] ?? '')))),
+                        'middle'         => preg_replace('/\s+/', ' ', strtolower(trim((string) ($ptDup['middle_name'] ?? '')))),
+                        'last'           => preg_replace('/\s+/', ' ', strtolower(trim((string) ($ptDup['last_name'] ?? '')))),
+                        'dob'            => $ptDupBdateYmd,
+                        'dob_label'      => $ptDupBdateLbl,
+                        'mrn'            => $ptDupMrn,
+                        'is_provisional' => $ptDupIsProv,
+                        'phone'          => ($ptDupPhone !== '' && $ptDupPhone !== '—') ? $ptDupPhone : '',
+                        'sex'            => ($ptDupSex !== '' && $ptDupSex !== 'Not specified') ? $ptDupSex : '',
+                        'profile_url'    => url(['page' => 'patients', 'detail' => 'profile', 'patient' => $ptDupName]),
+                        'book_url'       => url(['page' => 'book', 'patient' => $ptDupName]),
+                        'complete_url'   => url(['page' => 'patients', 'modal' => 'Complete registration', 'patient' => $ptDupName, 'book_after' => $bookAfterParam]),
+                        'book_after'     => $bookAfterParam !== null,
                     ];
                 }
             }
             ?>
             <?php if ($isQuickProv): ?>
                 <!-- SECTION 2.1: Quick Add (Provisional) for Phone-in Bookings -->
-                <div style="background:var(--amber-bg); border:1px solid var(--amber-border); border-radius:10px; padding:12px 16px; margin-bottom:16px; font-size:12.5px; color:var(--amber-text);">
+                <div style="background:var(--amber-bg); border:1px solid #fde68a; border-radius:10px; padding:12px 16px; margin-bottom:16px; font-size:12.5px; color:#92400e;">
                     <strong>📞 Phone-In Provisional Record:</strong> Collects basic details so you can hold an appointment slot. <strong>No MRN is issued yet</strong> — full registration and OTP phone verification will be completed when the patient arrives at the front desk.
                 </div>
-                <div id="qp-dup-err-banner" style="display:none; background:#fef2f2; border:1px solid #fecaca; color:#dc2626; border-radius:8px; padding:10px 14px; margin-bottom:14px; font-size:13px; font-weight:700;">
-                    Patient already exists.
-                </div>
+                <div id="qp-dup-err-banner" style="display:none; margin-bottom:16px;"></div>
                 <div class="form-grid three-col">
                     <?= field('First name *', 'first_name', 'First name', 'text', '', ['required' => true]) ?>
                     <?= field('Middle name', 'middle_name', 'Optional', 'text', '') ?>
@@ -251,17 +265,8 @@ $subtitle = match (true) {
                             <?= icon('down', 16) ?>
                         </span>
                     </label>
-                    <div class="field" style="justify-content:flex-end;">
-                        <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:600; font-size:13px; color:#92400e; background:#fff8e6; border:1px solid #fde68a; border-radius:8px; padding:10px 12px; min-height:42px;">
-                            <input type="checkbox" name="no_phone" id="qp-no-phone" value="1" style="width:16px; height:16px;">
-                            <span>Patient has no phone number</span>
-                        </label>
-                    </div>
-                </div>
-
-                <div id="qp-phone-wrap" class="form-grid" style="margin-top:12px;">
                     <label class="field">
-                        <span class="field-label">Patient Mobile Number <span style="color:#dc2626;">*</span></span>
+                        <span class="field-label">Mobile Number <span style="color:#dc2626;">*</span></span>
                         <span class="input-wrap">
                             <input type="tel" name="phone" id="qp-phone" placeholder="09XXXXXXXXX" maxlength="11" required oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,11);">
                         </span>
@@ -269,169 +274,95 @@ $subtitle = match (true) {
                     </label>
                 </div>
 
-                <div id="qp-contact-section" style="display:none; margin-top:16px; padding:14px; background:#f8fafc; border:1px solid var(--gray-200); border-radius:8px;">
-                    <strong style="font-size:13px; color:var(--navy-900); display:block; margin-bottom:4px;">
-                        Contact Person (for Notifications &amp; Reminders)
-                        <span id="qp-contact-req-badge" style="display:none; color:#dc2626; font-size:11.5px; font-weight:600; margin-left:6px;">(Required when patient has no phone)</span>
-                    </strong>
-                    <p style="margin:0 0 10px; font-size:11.5px; color:var(--gray-500);">
-                        This number is only used for appointment reminders. It cannot be used to activate an online portal account for the patient.
-                    </p>
-                    <div class="form-grid three-col">
-                        <label class="field">
-                            <span class="field-label">First Name <span id="qp-cfirst-req" style="display:none; color:#dc2626;">*</span></span>
-                            <span class="input-wrap">
-                                <input type="text" name="contact_first_name" id="qp-contact-first-name" placeholder="First name">
-                            </span>
-                        </label>
-                        <label class="field">
-                            <span class="field-label">Middle Name <small style="color:var(--gray-500); font-weight:normal;">(optional)</small></span>
-                            <span class="input-wrap">
-                                <input type="text" name="contact_middle_name" id="qp-contact-middle-name" placeholder="Middle name">
-                            </span>
-                        </label>
-                        <label class="field">
-                            <span class="field-label">Last Name <span id="qp-clast-req" style="display:none; color:#dc2626;">*</span></span>
-                            <span class="input-wrap">
-                                <input type="text" name="contact_last_name" id="qp-contact-last-name" placeholder="Last name">
-                            </span>
-                        </label>
-                    </div>
-                    <div class="form-grid three-col" style="margin-top:12px;">
-                        <label class="field">
-                            <span class="field-label">Relationship <span id="qp-crel-req" style="display:none; color:#dc2626;">*</span></span>
-                            <span class="input-wrap">
-                                <select name="contact_relationship" id="qp-contact-relationship">
-                                    <option value="" disabled selected hidden>Select relationship</option>
-                                    <option value="Spouse">Spouse</option>
-                                    <option value="Parent">Parent</option>
-                                    <option value="Child">Child</option>
-                                    <option value="Sibling">Sibling</option>
-                                    <option value="Guardian">Guardian</option>
-                                    <option value="Relative">Relative</option>
-                                    <option value="Caregiver">Caregiver</option>
-                                    <option value="Other">Other</option>
-                                </select>
-                                <?= icon('down', 16) ?>
-                            </span>
-                        </label>
-                        <label class="field" id="qp-contact-rel-other-wrap" style="display:none;">
-                            <span class="field-label">Specify Relationship <span id="qp-crel-other-req" style="display:none; color:#dc2626;">*</span></span>
-                            <span class="input-wrap">
-                                <input type="text" name="contact_relationship_other" id="qp-contact-relationship-other" placeholder="e.g. Neighbor, Cousin, Co-worker">
-                            </span>
-                        </label>
-                        <label class="field">
-                            <span class="field-label">Contact Phone <span id="qp-cphone-req" style="display:none; color:#dc2626;">*</span></span>
-                            <span class="input-wrap">
-                                <input type="tel" name="contact_phone" id="qp-contact-phone" placeholder="09XXXXXXXXX" maxlength="11" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,11);">
-                            </span>
-                        </label>
-                    </div>
-                </div>
-
                 <script>
                 (function() {
-                    var chk = document.getElementById('qp-no-phone');
-                    var phWrap = document.getElementById('qp-phone-wrap');
-                    var phInput = document.getElementById('qp-phone');
-                    var cSection = document.getElementById('qp-contact-section');
-                    var cFirstReq = document.getElementById('qp-cfirst-req');
-                    var cLastReq = document.getElementById('qp-clast-req');
-                    var cRelReq = document.getElementById('qp-crel-req');
-                    var cRelOtherReq = document.getElementById('qp-crel-other-req');
-                    var cPhoneReq = document.getElementById('qp-cphone-req');
-                    var badge = document.getElementById('qp-contact-req-badge');
-                    var cFirst = document.getElementById('qp-contact-first-name');
-                    var cMiddle = document.getElementById('qp-contact-middle-name');
-                    var cLast = document.getElementById('qp-contact-last-name');
-                    var cRel = document.getElementById('qp-contact-relationship');
-                    var cRelOtherWrap = document.getElementById('qp-contact-rel-other-wrap');
-                    var cRelOther = document.getElementById('qp-contact-relationship-other');
-                    var cPhone = document.getElementById('qp-contact-phone');
-
-                    function updateQpRelOther() {
-                        if (!cRel || !cRelOtherWrap) return;
-                        var isOther = (cRel.value === 'Other');
-                        var isNoPhone = chk && chk.checked;
-                        cRelOtherWrap.style.display = isOther ? 'block' : 'none';
-                        if (cRelOther) {
-                            cRelOther.required = isOther && isNoPhone;
-                            if (!isOther) cRelOther.value = '';
-                        }
-                        if (cRelOtherReq) cRelOtherReq.style.display = (isOther && isNoPhone) ? 'inline' : 'none';
-                    }
-
-                    if (cRel) {
-                        cRel.addEventListener('change', updateQpRelOther);
-                    }
-
-                    if (chk) {
-                        chk.addEventListener('change', function() {
-                            if (this.checked) {
-                                if (phWrap) phWrap.style.display = 'none';
-                                if (phInput) { phInput.required = false; phInput.value = ''; }
-                                if (cSection) cSection.style.display = 'block';
-                                if (cFirstReq) cFirstReq.style.display = 'inline';
-                                if (cLastReq) cLastReq.style.display = 'inline';
-                                if (cRelReq) cRelReq.style.display = 'inline';
-                                if (cPhoneReq) cPhoneReq.style.display = 'inline';
-                                if (badge) badge.style.display = 'inline';
-                                if (cFirst) cFirst.required = true;
-                                if (cLast) cLast.required = true;
-                                if (cRel) cRel.required = true;
-                                if (cPhone) cPhone.required = true;
-                                updateQpRelOther();
-                            } else {
-                                if (phWrap) phWrap.style.display = 'block';
-                                if (phInput) phInput.required = true;
-                                if (cSection) cSection.style.display = 'none';
-                                if (cFirstReq) cFirstReq.style.display = 'none';
-                                if (cLastReq) cLastReq.style.display = 'none';
-                                if (cRelReq) cRelReq.style.display = 'none';
-                                if (cRelOtherReq) cRelOtherReq.style.display = 'none';
-                                if (cPhoneReq) cPhoneReq.style.display = 'none';
-                                if (badge) badge.style.display = 'none';
-                                if (cFirst) { cFirst.required = false; cFirst.value = ''; }
-                                if (cMiddle) cMiddle.value = '';
-                                if (cLast) { cLast.required = false; cLast.value = ''; }
-                                if (cRel) { cRel.required = false; cRel.value = ''; }
-                                if (cRelOtherWrap) cRelOtherWrap.style.display = 'none';
-                                if (cRelOther) { cRelOther.required = false; cRelOther.value = ''; }
-                                if (cPhone) { cPhone.required = false; cPhone.value = ''; }
-                            }
-                        });
-                    }
-
                     var existingPatientsForDup = <?= json_encode($existingPatientsForDupCheck) ?>;
                     var qpMainForm = document.getElementById('modal-main-form');
                     var qpDupBanner = document.getElementById('qp-dup-err-banner');
+
+                    function escHtmlQp(s) {
+                        return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+                    }
+                    function findQpDup() {
+                        if (!qpMainForm) return null;
+                        var fnEl = qpMainForm.querySelector('[name="first_name"]');
+                        var mnEl = qpMainForm.querySelector('[name="middle_name"]');
+                        var lnEl = qpMainForm.querySelector('[name="last_name"]');
+                        var bdEl = qpMainForm.querySelector('[name="birthdate"]');
+                        var first = (fnEl ? fnEl.value : '').trim().toLowerCase().replace(/\s+/g, ' ');
+                        var mid   = (mnEl ? mnEl.value : '').trim().toLowerCase().replace(/\s+/g, ' ');
+                        var last  = (lnEl ? lnEl.value : '').trim().toLowerCase().replace(/\s+/g, ' ');
+                        var dob   = (bdEl ? bdEl.value : '').trim();
+                        if (!first || !last || !dob) return null;
+                        var full  = (first + (mid ? ' ' + mid : '') + ' ' + last).trim().replace(/\s+/g, ' ');
+                        var noMid = (first + ' ' + last).trim().replace(/\s+/g, ' ');
+                        return existingPatientsForDup.find(function(p) {
+                            if (!p.dob || p.dob !== dob) return false;
+                            return (p.full === full)
+                                || (p.full === noMid && (!mid || !p.middle || mid === p.middle))
+                                || (p.first && p.last && p.first === first && p.last === last && (!mid || !p.middle || p.middle === mid));
+                        }) || null;
+                    }
+                    function renderQpDup(match) {
+                        if (!qpDupBanner) return;
+                        if (!match) {
+                            qpDupBanner.style.display = 'none';
+                            qpDupBanner.innerHTML = '';
+                            return;
+                        }
+                        var isProv = !!match.is_provisional;
+                        var metaParts = ['Born ' + escHtmlQp(match.dob_label)];
+                        if (match.sex) metaParts.push(escHtmlQp(match.sex));
+                        if (match.phone) metaParts.push(escHtmlQp(match.phone));
+                        var idChip = match.mrn
+                            ? '<code style="font-size:12px; font-weight:700; color:var(--teal-800); background:#fff; border:1px solid var(--teal-200); padding:2px 7px; border-radius:6px;">' + escHtmlQp(match.mrn) + '</code>'
+                            : '<span style="font-size:11.5px; color:#b45309; font-weight:600;">No MRN yet</span>';
+                        var statusBadge = isProv
+                            ? '<span style="display:inline-flex; align-items:center; gap:5px; padding:3px 9px; border-radius:999px; background:#fef3c7; color:#b45309; font-size:11.5px; font-weight:700;">Provisional Record</span>'
+                            : '<span style="display:inline-flex; align-items:center; gap:5px; padding:3px 9px; border-radius:999px; background:#dcfce7; color:#15803d; font-size:11.5px; font-weight:700;">Registered Patient</span>';
+                        var actionsHtml = isProv
+                            ? '<a href="' + escHtmlQp(match.complete_url) + '" class="btn btn-primary btn-sm" style="text-decoration:none;">Continue Full Registration &rarr;</a>'
+                              + '<a href="' + escHtmlQp(match.book_url) + '" class="btn btn-secondary btn-sm" style="text-decoration:none;">Book Appointment</a>'
+                            : '<a href="' + escHtmlQp(match.book_after ? match.book_url : match.profile_url) + '" class="btn btn-primary btn-sm" style="text-decoration:none;">' + (match.book_after ? 'Use Record &amp; Book &rarr;' : 'Use Existing Record &rarr;') + '</a>'
+                              + (!match.book_after ? '<a href="' + escHtmlQp(match.book_url) + '" class="btn btn-secondary btn-sm" style="text-decoration:none;">Book Appointment</a>' : '');
+                        var desc = isProv
+                            ? 'A provisional record already exists for this patient. Click below to continue their full registration instead of creating a duplicate.'
+                            : 'An existing patient record with the same name and birthdate was found. Please use this record instead of creating a duplicate.';
+                        qpDupBanner.innerHTML = ''
+                            + '<div style="background:' + (isProv ? '#fffbeb' : '#f0fdfa') + '; border:1.5px solid ' + (isProv ? '#f59e0b' : 'var(--teal-500)') + '; border-radius:12px; padding:14px 16px;">'
+                            + '  <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:8px;">'
+                            + '    <strong style="font-size:13.5px; color:var(--navy-900);">Existing Patient Record Found</strong>'
+                            + '    ' + statusBadge
+                            + '  </div>'
+                            + '  <p style="margin:0 0 12px; font-size:12.5px; color:var(--gray-700); line-height:1.45;">' + desc + '</p>'
+                            + '  <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; background:#ffffff; border:1px solid var(--gray-200); border-radius:9px; padding:10px 14px;">'
+                            + '    <div>'
+                            + '      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">'
+                            + '        <strong style="font-size:14px; color:var(--navy-900);">' + escHtmlQp(match.name) + '</strong>'
+                            + '        ' + idChip
+                            + '      </div>'
+                            + '      <div style="font-size:12px; color:var(--gray-500); margin-top:3px;">' + metaParts.join(' &middot; ') + '</div>'
+                            + '    </div>'
+                            + '    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">' + actionsHtml + '</div>'
+                            + '  </div>'
+                            + '</div>';
+                        qpDupBanner.style.display = 'block';
+                    }
+
                     if (qpMainForm) {
+                        ['first_name', 'middle_name', 'last_name', 'birthdate'].forEach(function(nm) {
+                            var el = qpMainForm.querySelector('[name="' + nm + '"]');
+                            if (el) {
+                                el.addEventListener('input', function() { renderQpDup(findQpDup()); });
+                                el.addEventListener('change', function() { renderQpDup(findQpDup()); });
+                            }
+                        });
                         qpMainForm.addEventListener('submit', function(e) {
-                            var fnEl = qpMainForm.querySelector('[name="first_name"]');
-                            var mnEl = qpMainForm.querySelector('[name="middle_name"]');
-                            var lnEl = qpMainForm.querySelector('[name="last_name"]');
-                            var bdEl = qpMainForm.querySelector('[name="birthdate"]');
-                            var first = (fnEl ? fnEl.value : '').trim().toLowerCase().replace(/\s+/g, ' ');
-                            var mid   = (mnEl ? mnEl.value : '').trim().toLowerCase().replace(/\s+/g, ' ');
-                            var last  = (lnEl ? lnEl.value : '').trim().toLowerCase().replace(/\s+/g, ' ');
-                            var dob   = (bdEl ? bdEl.value : '').trim();
-                            var full  = (first + (mid ? ' ' + mid : '') + ' ' + last).trim().replace(/\s+/g, ' ');
-                            var noMid = (first + ' ' + last).trim().replace(/\s+/g, ' ');
-                            var isDup = existingPatientsForDup.some(function(p) {
-                                if (!dob || !p.dob || p.dob !== dob) return false;
-                                return (p.full === full)
-                                    || (p.full === noMid && (!mid || !p.middle || mid === p.middle))
-                                    || (p.first && p.last && p.first === first && p.last === last && (!mid || !p.middle || p.middle === mid));
-                            });
-                            if (isDup) {
+                            var match = findQpDup();
+                            if (match) {
                                 e.preventDefault();
-                                if (qpDupBanner) {
-                                    qpDupBanner.textContent = 'Patient already exists.';
-                                    qpDupBanner.style.display = 'block';
-                                } else {
-                                    alert('Patient already exists.');
-                                }
+                                renderQpDup(match);
+                                if (qpDupBanner) qpDupBanner.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                             }
                         });
                     }
@@ -506,9 +437,7 @@ $subtitle = match (true) {
                      STEP 1: PERSONAL DETAILS
                      ============================================== -->
                 <div id="reg-step-pane-1" class="reg-step-pane">
-                    <div id="pt-dup-err-banner" style="display:none; background:#fef2f2; border:1px solid #fecaca; color:#dc2626; border-radius:8px; padding:10px 14px; margin-bottom:14px; font-size:13px; font-weight:700;">
-                        Patient already exists.
-                    </div>
+                    <div id="pt-dup-err-banner" style="display:none; margin-bottom:16px;"></div>
                     <div style="background:var(--teal-50); border:1px solid var(--teal-200); border-radius:10px; padding:12px 16px; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
                         <div>
                             <span style="font-size:11px; text-transform:uppercase; font-weight:700; color:var(--teal-800); display:block;">
@@ -1039,6 +968,82 @@ $subtitle = match (true) {
                     var existingPatientsForDup = <?= json_encode($existingPatientsForDupCheck) ?>;
                     var ptDupBanner = document.getElementById('pt-dup-err-banner');
 
+                    function escHtmlPt(s) {
+                        return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+                    }
+                    function findPtDup() {
+                        var fn = document.getElementById('pt-first-name') || document.querySelector('[name="first_name"]');
+                        var mn = document.getElementById('pt-middle-name') || document.querySelector('[name="middle_name"]');
+                        var ln = document.getElementById('pt-last-name') || document.querySelector('[name="last_name"]');
+                        var bd = document.getElementById('pt-birthdate') || document.querySelector('[name="birthdate"]');
+                        var first = (fn ? fn.value : '').trim().toLowerCase().replace(/\s+/g, ' ');
+                        var mid   = (mn ? mn.value : '').trim().toLowerCase().replace(/\s+/g, ' ');
+                        var last  = (ln ? ln.value : '').trim().toLowerCase().replace(/\s+/g, ' ');
+                        var dob   = (bd ? bd.value : '').trim();
+                        if (!first || !last || !dob) return null;
+                        var full  = (first + (mid ? ' ' + mid : '') + ' ' + last).trim().replace(/\s+/g, ' ');
+                        var noMid = (first + ' ' + last).trim().replace(/\s+/g, ' ');
+                        return existingPatientsForDup.find(function(p) {
+                            if (!p.dob || p.dob !== dob) return false;
+                            return (p.full === full)
+                                || (p.full === noMid && (!mid || !p.middle || mid === p.middle))
+                                || (p.first && p.last && p.first === first && p.last === last && (!mid || !p.middle || p.middle === mid));
+                        }) || null;
+                    }
+                    function renderPtDup(match) {
+                        if (!ptDupBanner) return;
+                        if (!match) {
+                            ptDupBanner.style.display = 'none';
+                            ptDupBanner.innerHTML = '';
+                            return;
+                        }
+                        var isProv = !!match.is_provisional;
+                        var metaParts = ['Born ' + escHtmlPt(match.dob_label)];
+                        if (match.sex) metaParts.push(escHtmlPt(match.sex));
+                        if (match.phone) metaParts.push(escHtmlPt(match.phone));
+                        var idChip = match.mrn
+                            ? '<code style="font-size:12px; font-weight:700; color:var(--teal-800); background:#fff; border:1px solid var(--teal-200); padding:2px 7px; border-radius:6px;">' + escHtmlPt(match.mrn) + '</code>'
+                            : '<span style="font-size:11.5px; color:#b45309; font-weight:600;">No MRN yet</span>';
+                        var statusBadge = isProv
+                            ? '<span style="display:inline-flex; align-items:center; gap:5px; padding:3px 9px; border-radius:999px; background:#fef3c7; color:#b45309; font-size:11.5px; font-weight:700;">Provisional Record</span>'
+                            : '<span style="display:inline-flex; align-items:center; gap:5px; padding:3px 9px; border-radius:999px; background:#dcfce7; color:#15803d; font-size:11.5px; font-weight:700;">Registered Patient</span>';
+                        var actionsHtml = isProv
+                            ? '<a href="' + escHtmlPt(match.complete_url) + '" class="btn btn-primary btn-sm" style="text-decoration:none;">Continue Full Registration &rarr;</a>'
+                            : '<a href="' + escHtmlPt(match.book_after ? match.book_url : match.profile_url) + '" class="btn btn-primary btn-sm" style="text-decoration:none;">' + (match.book_after ? 'Use Record &amp; Book &rarr;' : 'Use Existing Record &rarr;') + '</a>'
+                              + (!match.book_after ? '<a href="' + escHtmlPt(match.book_url) + '" class="btn btn-secondary btn-sm" style="text-decoration:none;">Book Appointment</a>' : '');
+                        var desc = isProv
+                            ? 'This patient already has a provisional record. Click below to continue their full registration and issue their permanent MRN.'
+                            : 'This patient already has a registered record with the same name and birthdate. Please use their existing record instead of creating a duplicate.';
+                        ptDupBanner.innerHTML = ''
+                            + '<div style="background:' + (isProv ? '#fffbeb' : '#f0fdfa') + '; border:1.5px solid ' + (isProv ? '#f59e0b' : 'var(--teal-500)') + '; border-radius:12px; padding:14px 16px;">'
+                            + '  <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:8px;">'
+                            + '    <strong style="font-size:13.5px; color:var(--navy-900);">Existing Patient Record Found</strong>'
+                            + '    ' + statusBadge
+                            + '  </div>'
+                            + '  <p style="margin:0 0 12px; font-size:12.5px; color:var(--gray-700); line-height:1.45;">' + desc + '</p>'
+                            + '  <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; background:#ffffff; border:1px solid var(--gray-200); border-radius:9px; padding:10px 14px;">'
+                            + '    <div>'
+                            + '      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">'
+                            + '        <strong style="font-size:14px; color:var(--navy-900);">' + escHtmlPt(match.name) + '</strong>'
+                            + '        ' + idChip
+                            + '      </div>'
+                            + '      <div style="font-size:12px; color:var(--gray-500); margin-top:3px;">' + metaParts.join(' &middot; ') + '</div>'
+                            + '    </div>'
+                            + '    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">' + actionsHtml + '</div>'
+                            + '  </div>'
+                            + '</div>';
+                        ptDupBanner.style.display = 'block';
+                    }
+
+                    ['pt-first-name', 'pt-middle-name', 'pt-last-name', 'pt-birthdate'].forEach(function(id) {
+                        var el = document.getElementById(id);
+                        if (el) {
+                            el.addEventListener('input', function() { renderPtDup(findPtDup()); });
+                            el.addEventListener('change', function() { renderPtDup(findPtDup()); });
+                        }
+                    });
+                    renderPtDup(findPtDup());
+
                     if (btnToStep2) {
                         btnToStep2.addEventListener('click', function () {
                             var fn = document.getElementById('pt-first-name') || document.querySelector('[name="first_name"]');
@@ -1046,8 +1051,6 @@ $subtitle = match (true) {
                             var ln = document.getElementById('pt-last-name') || document.querySelector('[name="last_name"]');
                             var bd = document.getElementById('pt-birthdate') || document.querySelector('[name="birthdate"]');
                             var sx = document.getElementById('pt-sex') || document.querySelector('[name="sex"]');
-
-                            if (ptDupBanner) ptDupBanner.style.display = 'none';
 
                             if (!fn || !fn.value.trim()) {
                                 alert('Please enter the patient First name.');
@@ -1070,25 +1073,10 @@ $subtitle = match (true) {
                                 return;
                             }
 
-                            var first = fn.value.trim().toLowerCase().replace(/\s+/g, ' ');
-                            var mid   = (mn ? mn.value : '').trim().toLowerCase().replace(/\s+/g, ' ');
-                            var last  = ln.value.trim().toLowerCase().replace(/\s+/g, ' ');
-                            var dob   = bd.value.trim();
-                            var full  = (first + (mid ? ' ' + mid : '') + ' ' + last).trim().replace(/\s+/g, ' ');
-                            var noMid = (first + ' ' + last).trim().replace(/\s+/g, ' ');
-                            var isDup = existingPatientsForDup.some(function(p) {
-                                if (!dob || !p.dob || p.dob !== dob) return false;
-                                return (p.full === full)
-                                    || (p.full === noMid && (!mid || !p.middle || mid === p.middle))
-                                    || (p.first && p.last && p.first === first && p.last === last && (!mid || !p.middle || p.middle === mid));
-                            });
-                            if (isDup) {
-                                if (ptDupBanner) {
-                                    ptDupBanner.textContent = 'Patient already exists.';
-                                    ptDupBanner.style.display = 'block';
-                                } else {
-                                    alert('Patient already exists.');
-                                }
+                            var dupMatch = findPtDup();
+                            if (dupMatch) {
+                                renderPtDup(dupMatch);
+                                if (ptDupBanner) ptDupBanner.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                                 return;
                             }
 

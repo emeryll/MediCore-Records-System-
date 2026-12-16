@@ -121,10 +121,11 @@ echo table_open([
 ], $toolbar);
 
 foreach ($paged['rows'] as $p):
-    $isProv = is_provisional_patient($p);
-    $mrn    = patient_mrn_display($p, '');
+    $isProv     = is_provisional_patient($p);
+    $mrn        = patient_mrn_display($p, '');
+    $profileUrl = url(['page' => 'patients', 'detail' => 'profile', 'patient' => $p[0]]);
 ?>
-    <tr>
+    <tr<?= $role === 'Staff' ? ' class="pt-row-clickable" data-href="' . e($profileUrl) . '" tabindex="0" title="Click to view patient details &amp; book"' : '' ?>>
         <td>
             <div class="cell-user">
                 <?= mini_avatar((string) $p[0]) ?>
@@ -139,19 +140,15 @@ foreach ($paged['rows'] as $p):
             <?php endif; ?>
         </td>
         <td>
-            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; justify-content:flex-end;">
                 <?php if ($role === 'Staff'): ?>
-                    <a class="btn btn-secondary btn-sm" href="<?= e(url(['page' => 'patients', 'detail' => 'profile', 'patient' => $p[0]])) ?>">
-                        <span>View</span>
-                    </a>
                     <?php if ($isProv): ?>
-                        <a class="btn btn-primary btn-sm" href="<?= e(url(['page' => 'patients', 'modal' => 'Complete registration', 'patient' => $p[0]])) ?>">
-                            <span>Complete registration</span>
+                        <a class="btn btn-primary btn-sm" href="<?= e(url(['page' => 'patients', 'modal' => 'Complete registration', 'patient' => $p[0]])) ?>" onclick="event.stopPropagation();">
+                            <span>Register</span>
                         </a>
+                    <?php else: ?>
+                        <span style="color:var(--gray-400); display:inline-flex; align-items:center;" aria-hidden="true"><?= icon('chevron', 16) ?></span>
                     <?php endif; ?>
-                    <a class="btn btn-secondary btn-sm" href="<?= e(url(['page' => 'book', 'patient' => $p[0]])) ?>">
-                        <span>Book</span>
-                    </a>
                 <?php else: ?>
                     <a class="btn btn-secondary btn-sm" href="<?= e(url(['page' => 'patients', 'detail' => 'history', 'patient' => $p[0]])) ?>">
                         <span>Open Chart</span>
@@ -174,3 +171,29 @@ foreach ($paged['rows'] as $p):
 <?php endif; ?>
 
 <?= table_close($paged['label'], true, $paged['pages']) ?>
+
+<?php if ($role === 'Staff'): ?>
+<style>
+.pt-row-clickable { cursor: pointer; transition: background 0.14s ease; }
+.pt-row-clickable:hover td { background: var(--teal-50) !important; }
+.pt-row-clickable:focus-visible { outline: 2px solid var(--teal-700); outline-offset: -2px; }
+</style>
+<script>
+(function () {
+    document.querySelectorAll('tr.pt-row-clickable').forEach(function (row) {
+        row.addEventListener('click', function (e) {
+            if (e.target.closest('a, button, input, select, textarea')) return;
+            var href = row.getAttribute('data-href');
+            if (href) window.location.href = href;
+        });
+        row.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                var href = row.getAttribute('data-href');
+                if (href) window.location.href = href;
+            }
+        });
+    });
+})();
+</script>
+<?php endif; ?>
